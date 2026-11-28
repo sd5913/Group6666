@@ -1,0 +1,32 @@
+diff --git a/godot/scripts/mechanics/flip.gd b/godot/scripts/mechanics/flip.gd
+index efd5778..a679f9e 100644
+--- a/godot/scripts/mechanics/flip.gd
++++ b/godot/scripts/mechanics/flip.gd
+@@ -84,6 +84,9 @@ func plan_air() -> void:
+ 	for i in range(0, flips.size(), 2):
+ 		var up: Dictionary = flips[i]
+ 		var down: Dictionary = flips[i + 1]
++		if L.custom_record:
++			# No other custom obstacle belongs on the inverted row or its landings.
++			L.busy_spans.append([up.t - 0.6, down.t + _transit + 0.6])
+ 		top_spans.append([up.t - FLIP_EARLY, down.t + FLIP_LATE])
+ 		L.up_spans.append([up.t + _transit, down.t])
+ 		if down.t - FLIP_EARLY > up.t + FLIP_LATE:
+@@ -96,6 +99,8 @@ func plan_air() -> void:
+ ## The flips the beat makes: a bar's downbeat (its kick, else any note on it), every FLIP_BARS bars; in the climax
+ ## its beat 3 besides. [{t, kind, track}], in time order.
+ func _groove() -> Array:
++	if L.custom_record:
++		return L.data.get("flip_times", []).map(func(t): return {"t": t, "kind": "1a", "track": "kick"})
+ 	var every: Array = Array(FLIP_BARS.split(";", false)).map(func(s): return maxi(1, int(s.strip_edges())))
+ 	var bar: float = L.data.bar_sec
+ 	var picked := []
+@@ -377,7 +382,7 @@ func jump_claim(press: float) -> int:
+ 		L.judge_early(press - f.t, FLIP_WINDOW, "Press SPACE on the kick")
+ 		return TAKEN
+ 	var span: Array = L.section_span(name)
+-	if flips.is_empty() or (not span.is_empty() and (L.now < span[0] or L.now >= span[1])):
++	if flips.is_empty() or L.custom_record or (not span.is_empty() and (L.now < span[0] or L.now >= span[1])):
+ 		return PASS
+ 	L.player.look.bump(0.4, 0.0)
+ 	L.sfx.play("judge_miss", 0.4)

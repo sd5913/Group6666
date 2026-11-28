@@ -1,0 +1,137 @@
+diff --git a/tavern-ui.js b/tavern-ui.js
+index 73b2561..4271f52 100644
+--- a/tavern-ui.js
++++ b/tavern-ui.js
+@@ -16,6 +16,10 @@
+   const picker = $('record-picker');
+   const close = $('close-picker');
+   const play = $('play-record');
++  const chooseSong = $('choose-song');
++  const songInput = $('custom-file');
++  const customStatus = $('custom-status');
++  const playCustom = $('play-custom-record');
+   const error = $('launch-error');
+   const game = $('game');
+   let gameReady = false;
+@@ -23,6 +27,9 @@
+   let hasLaunched = false;
+   let storyStep = 0;
+   let nextLevel = 1;
++  let analysis = null;
++  let customRecord = null;
++  let customLaunchTimer = null;
+   const previewAfterLevel = Number(new URLSearchParams(location.search).get('previewAfterLevel'));
+ 
+   const story = [
+@@ -73,6 +80,12 @@
+       status.textContent = event.data.message || 'The game could not load.';
+       error.textContent = status.textContent;
+       error.hidden = false;
++    } else if (event.data?.type === 'custom-record-started' && customLaunchTimer !== null) {
++      finishCustomLaunch();
++      showGame();
++    } else if (event.data?.type === 'custom-record-error' && customLaunchTimer !== null) {
++      finishCustomLaunch();
++      customStatus.textContent = event.data.message;
+     }
+   });
+ 
+@@ -130,6 +143,82 @@
+   });
+   turntable.addEventListener('click', showRecords);
+   close.addEventListener('click', () => picker.close());
++  picker.addEventListener('cancel', event => {
++    if (customLaunchTimer !== null) event.preventDefault();
++  });
++
++  chooseSong.addEventListener('click', () => songInput.click());
++  songInput.addEventListener('change', async () => {
++    const file = songInput.files[0];
++    songInput.value = '';
++    if (!file) return;
++    analysis?.abort();
++    const controller = new AbortController();
++    analysis = controller;
++    customRecord = null;
++    playCustom.hidden = true;
++    customStatus.textContent = 'Decoding song…';
++    try {
++      const { analyzeSong } = await import('./custom-record.js?v=4');
++      const result = await analyzeSong(file, controller.signal, status => {
++        if (analysis === controller) customStatus.textContent = status;
++      });
++      if (analysis !== controller) return;
++      customRecord = result;
++      const counts = [
++        `${result.kicks.length} kick cues`, `${result.snares.length} snare cues`,
++        `${result.glides.length} glide cues`, `${result.flips.length} flip pairs`,
++      ];
++      customStatus.textContent = `${result.title} · ${Math.round(result.duration)} s · ${counts.join(' · ')}`;
++      playCustom.hidden = false;
++    } catch (cause) {
++      if (analysis === controller) customStatus.textContent = cause.message || 'Could not analyze the song.';
++    } finally {
++      if (analysis === controller) analysis = null;
++    }
++  });
++
++  playCustom.addEventListener('click', async () => {
++    if (!customRecord || customLaunchTimer !== null) return;
++    if (!gameReady || typeof game.contentWindow.openCustomTavernRecord !== 'function') {
++      customStatus.textContent = 'The custom record player is still loading. Refresh and try again.';
++      return;
++    }
++    const { file, format, ...chart } = customRecord;
++    close.disabled = play.disabled = chooseSong.disabled = playCustom.disabled = true;
++    customLaunchTimer = setTimeout(() => {
++      finishCustomLaunch();
++      customStatus.textContent = 'The record player did not respond. Try again.';
++    }, 10000);
++    try {
++      const bytes = await file.arrayBuffer();
++      if (customLaunchTimer !== null) {
++        const frame = game.contentWindow;
++        const audioBytes = new frame.Uint8Array(bytes);
++        frame.openCustomTavernRecord(format, JSON.stringify(chart), audioBytes);
++      }
++    } catch {
++      finishCustomLaunch();
++      customStatus.textContent = 'Could not open the selected file. Choose it again.';
++    }
++  });
++
++  function finishCustomLaunch() {
++    clearTimeout(customLaunchTimer);
++    customLaunchTimer = null;
++    close.disabled = play.disabled = chooseSong.disabled = playCustom.disabled = false;
++  }
++
++  function showGame() {
++    picker.close();
++    hasLaunched = true;
++    tavern.hidden = true;
++    document.body.classList.add('playing');
++    game.inert = false;
++    game.removeAttribute('aria-hidden');
++    game.contentWindow.focus();
++    game.contentDocument?.getElementById('canvas')?.focus();
++  }
+ 
+   play.addEventListener('click', () => {
+     if (!gameReady || typeof game.contentWindow.openTavernRecords !== 'function') {
+@@ -141,14 +230,7 @@
+     picker.close();
+     try {
+       game.contentWindow.openTavernRecords();
+-      hasLaunched = true;
+-      tavern.hidden = true;
+-      document.body.classList.add('playing');
+-      game.inert = false;
+-      game.removeAttribute('aria-hidden');
+-      game.contentWindow.focus();
+-      const canvas = game.contentDocument?.getElementById('canvas');
+-      canvas?.focus();
++      showGame();
+     } catch (cause) {
+       console.error(cause);
+       showTavern(true);

@@ -1,0 +1,54 @@
+diff --git a/godot/scripts/mechanics/jaws.gd b/godot/scripts/mechanics/jaws.gd
+index 61d238a..0551f58 100644
+--- a/godot/scripts/mechanics/jaws.gd
++++ b/godot/scripts/mechanics/jaws.gd
+@@ -36,6 +36,7 @@ var JAW_DEBRIS_T := 2.2        # seconds until the last voxel of a broken jaw is
+ var JAW_SHINE := 1.0           # how much they whiten and glow as they close in (less keeps a deep colour on a pale sky)
+ 
+ var blocks: Array = []          # {t, y, big, x, w, d, broken, branch, seg, centre, gap, squeeze, bot, top, ...}, by time
++var custom_times: Array = []    # snare hits reserved by the custom level's gap pass
+ var _view_i := 0                # the first jaw not yet left behind the picture
+ var _check_i := 0               # the first jaw that can still be met or scored
+ var _debris: VoxelDebris        # broken jaws while their voxels fly
+@@ -49,6 +50,10 @@ func teach(at: Array, _kind := "") -> void:
+ 
+ ## Claps keep the ground flat where the player passes between the jaws (they stand just behind the clap point).
+ func plan_contacts() -> void:
++	if L.custom_record:
++		for t in custom_times:
++			L.contacts.append_array([t - 0.3, t - JAW_LEAD_T, t])
++		return
+ 	for t in _taught:
+ 		L.contacts.append(t)
+ 		L.contacts.append(t - JAW_LEAD_T)
+@@ -68,6 +73,12 @@ func plan_contacts() -> void:
+ 
+ ## Claps are jaws on the perfect path; accents make them big.
+ func place() -> void:
++	if L.custom_record:
++		for t in custom_times:
++			var block := _add_block(t, false, "2a")
++			if not block.is_empty():
++				block.track = "custom_clap"
++		return
+ 	for t in _taught:
+ 		_add_block(t, false, "2a")
+ 	if not JAW_TRACKS.is_empty():
+@@ -167,6 +178,8 @@ func anchors() -> Array:
+ 
+ ## The final level's jaws each ask for a dash (but a carried one); level 1's are scored when dashed, never needed.
+ func cues() -> Array:
++	if L.custom_record:
++		return blocks.map(func(b): return {"t": b.t, "action": "dash"})
+ 	if JAW_TRACKS.is_empty():
+ 		return []
+ 	return blocks.filter(func(b): return not b.follow).map(func(b): return {"t": b.t, "action": "dash"})
+@@ -174,6 +187,8 @@ func cues() -> Array:
+ 
+ ## Prompts: the final level's jaws (needed); level 1's, scored when dashed, as optional ones.
+ func prompts() -> Array:
++	if L.custom_record:
++		return cues()
+ 	if not JAW_TRACKS.is_empty():
+ 		return cues()
+ 	return blocks.filter(func(b): return not b.get("follow", false)).map(func(b): return {"t": b.t, "action": "dash",

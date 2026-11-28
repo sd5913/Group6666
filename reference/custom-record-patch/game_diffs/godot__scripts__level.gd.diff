@@ -1,0 +1,208 @@
+diff --git a/godot/scripts/level.gd b/godot/scripts/level.gd
+index 2612089..521488e 100644
+--- a/godot/scripts/level.gd
++++ b/godot/scripts/level.gd
+@@ -39,6 +39,7 @@ const Sfx := preload("res://scripts/audio/sfx.gd")
+ const MidiBackground := preload("res://scripts/view/midi_background.gd")
+ const FarWaves := preload("res://scripts/view/far_waves.gd")
+ const RunState := preload("res://scripts/core/run_state.gd")
++const CustomRecord := preload("res://scripts/core/custom_record.gd")
+ const MenuProgress := preload("res://scripts/core/menu_progress.gd")
+ const LevelInfo := preload("res://scripts/core/level_info.gd")
+ const PixelPost := preload("res://scripts/view/pixel_post.gd")
+@@ -63,6 +64,7 @@ const MECHANIC_SCRIPTS := {
+ }
+ 
+ @export_file("*.json") var level_path := "res://data/levels/level1.json"
++@export var custom_record := false
+ @export var base_speed := 6.0
+ @export var lead_in := 2.0
+ @export var bar_height := 2.4    # how far a visualizer pillar rises at full volume (metres)
+@@ -248,14 +250,23 @@ func _ready() -> void:
+ 	Engine.max_physics_steps_per_frame = 12
+ 	get_tree().physics_interpolation = true  # everything moves at 120 Hz; the screen shows it smoothly at any refresh rate
+ 	_setup_input()
+-	data = JSON.parse_string(FileAccess.get_file_as_string(level_path))
++	if custom_record:
++		if CustomRecord.chart.is_empty():
++			set_physics_process(false)
++			set_process(false)
++			get_tree().change_scene_to_file.call_deferred("res://scenes/tavern.tscn")
++			return
++		data = CustomRecord.chart
++		song.load_tracks(CustomRecord.tracks)
++	else:
++		data = JSON.parse_string(FileAccess.get_file_as_string(level_path))
++		song.load_for(level_path)
+ 	uses_cave_art = int(data.level) >= 2 and int(data.level) <= 5
+ 	_build_band_frames()
+-	song.load_for(level_path)
+ 	beat = data.beat_sec
+ 	Draw.forget()
+ 	_setup_parts()
+-	var tutorial_due: bool = RunState.tutorial_due  # (only on the way into a level: not R, not a lost life, not the tools)
++	var tutorial_due := RunState.tutorial_due and not custom_record
+ 	RunState.tutorial_due = false
+ 	if tutorial_due and TUTORIAL != 0 and Tutorial.COURSES.has(int(data.level)):
+ 		tutorial = Tutorial.new()
+@@ -297,8 +308,11 @@ func _ready() -> void:
+ 		_carry_on()
+ 		return
+ 	RunState.clear()
+-	Results.begin_attempt()
+ 	lives = LIVES
++	if custom_record:
++		say("%s\n\nSPACE: jump, hold to glide, or flip gravity.\nSHIFT: dash through walls.  ESC: tavern" % data.song)
++		return
++	Results.begin_attempt()
+ 	if tutorial != null:  # (nothing to press to begin, and the tutorial says it all: no panel)
+ 		RunState.intro_due = false
+ 		if Iris.current != null:
+@@ -466,6 +480,8 @@ func _setup_parts() -> void:
+ 	var rows := Tuning.read(int(data.level))
+ 	for r in rows:
+ 		Tuning.apply(self, r[0], r[1])
++	if custom_record:
++		MECHANICS = "flip,glide,drums,walls,jaws,smash"
+ 	for id in Tuning.list(MECHANICS):
+ 		if not MECHANIC_SCRIPTS.has(id):
+ 			push_warning("tuning.csv: MECHANICS has no mechanic called %s" % id)
+@@ -506,6 +522,18 @@ func _setup_parts() -> void:
+ 			push_warning("tuning.csv: no setting called %s" % key)
+ 	if OS.has_feature("web"):  # (what's measured on Windows is Windows's: the song clock already takes off what the browser reports)
+ 		AUDIO_OFFSET = 0.0
++	if custom_record:
++		var drums = mechanic("drums")
++		drums.DRUM_TEACH = "B"
++		drums.DRUM_MIX = "B"
++		drums.DRUM_PRESS = true
++		# Give imported songs a gentler bounce so players can approach cues reliably.
++		bar_height = 1.2
++		pump_height = 0.3
++		player_tuning["TOSS"] = "0"
++		GRID_LOCK = 0
++		CUE_TEXT = 1
++		LIVES = 1
+ 
+ 
+ ## The mechanic of that name in this level (null if it doesn't have one).
+@@ -572,6 +600,9 @@ func _go_to_level(n: int) -> void:
+ 
+ ## On from the win screen: through the iris in the game itself (tools load levels themselves, and go straight on).
+ func _next_level() -> void:
++	if custom_record:
++		_leave_custom_record()
++		return
+ 	var n := int(data.level) + 1
+ 	var path := "res://scenes/level_%d.tscn" % n
+ 	if get_tree().current_scene == self and ResourceLoader.exists(path):
+@@ -584,10 +615,20 @@ func _next_level() -> void:
+ 		_go_to_level(n)
+ 
+ 
++func _leave_custom_record() -> void:
++	audio.stop()
++	RunState.clear()
++	CustomRecord.clear()
++	Iris.start(get_tree(), "res://scenes/tavern.tscn", iris_spot)
++
++
+ func _unhandled_input(event: InputEvent) -> void:
+ 	if _end_left > 0.0:  # (on its way to the end screen)
+ 		return
+ 	var key := event as InputEventKey
++	if custom_record and key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
++		_leave_custom_record()
++		return
+ 	if state == "tune":  # the tune mode takes every key
+ 		tune.handle(event)
+ 		return
+@@ -880,6 +921,8 @@ func _plan_course() -> void:
+ 		_in_section(m, m.plan_air)
+ 	for m in mechanics:
+ 		_in_section(m, m.plan_fill)
++	if custom_record:
++		_fill_custom_gaps()
+ 	busy_spans = busy_spans.filter(func(s): return not rest_spans.any(func(r): return is_same(r, s)))
+ 	for s in air_spans:
+ 		contacts.append(s[0])
+@@ -897,6 +940,48 @@ func _plan_course() -> void:
+ 	arcs.sort_custom(func(a, b): return a.ta < b.ta)
+ 
+ 
++## Inspect the planned actions before fixing the terrain. Sustained inputs occupy their full duration.
++func _fill_custom_gaps() -> void:
++	var cues: Array = []
++	for m in mechanics:
++		cues.append_array(m.cues())
++	cues.sort_custom(func(a, b): return a.t < b.t)
++	var open_from := 0.0
++	for cue in cues:
++		_try_custom_gap(open_from, cue.t)
++		open_from = maxf(open_from, cue.get("until", cue.t))
++	_try_custom_gap(open_from, data.dur)
++
++
++func _try_custom_gap(from: float, until: float) -> void:
++	const MIN_GAP := 1.5
++	const RUN_UP := 0.4
++	const RECOVERY := 0.35
++	if until - from < MIN_GAP:
++		return
++	var middle := (from + until) * 0.5
++	var notes := song.between("custom_clap", maxf(1.5, from + RUN_UP), until - RECOVERY)
++	# Prefer a clear hit near the middle so the new action divides the gap.
++	notes.sort_custom(func(a, b): return absf(a[0] - middle) - 0.005 * a[3] < absf(b[0] - middle) - 0.005 * b[3])
++	var jaws = mechanic("jaws")
++	var smash = mechanic("smash")
++	for note in notes:
++		var time: float = note[0]
++		var start := time - RUN_UP
++		var end := time + RECOVERY
++		if end > data.dur - 0.5 or air_spans.any(func(s): return start < s[1] and end > s[0]):
++			continue
++		if up_spans.any(func(s): return start >= s[0] and end <= s[1]):
++			if smash.plan_custom_wall(time, until):
++				return
++			continue
++		if (pits + busy_spans).any(func(s): return start < s[1] + 0.05 and end > s[0] - 0.05):
++			continue
++		jaws.custom_times.append(time)
++		busy_spans.append([start, end])
++		return
++
++
+ ## Split the run into visualizer stretches, mechanic pillars and plain ground (needs the contacts).
+ func _plan_ground() -> void:
+ 	var solid := Spans.subtract([[t_start - 2.0, t_end]], pits)
+@@ -1333,6 +1418,10 @@ func under_color(x: float) -> Color:
+ func _setup_audio() -> void:
+ 	sfx.setup()
+ 	audio = AudioStreamPlayer.new()
++	if custom_record:
++		audio.stream = CustomRecord.stream
++		add_child(audio)
++		return
+ 	var path: String = data.audio
+ 	var stream: AudioStream = null
+ 	if ResourceLoader.exists(path):
+@@ -1477,6 +1566,8 @@ func _tips() -> Array:
+ 				if tip not in tips:  # (several mechanics are the same key and word)
+ 					tips.append(tip)
+ 	tips.append("R:\u00a0restart")  # (the developer's keys are never listed here)
++	if custom_record:
++		tips.append("ESC:\u00a0tavern")
+ 	return tips
+ 
+ 
+@@ -1638,6 +1729,10 @@ func _continue() -> void:
+ 
+ func _win() -> void:
+ 	state = "win"
++	if custom_record:
++		audio.stop()
++		say("Record complete!\nBest streak x%d\n\nSPACE: tavern   R: play again" % best_streak)
++		return
+ 	var stars = mechanic("stars")
+ 	var total: int = stars.stars.size() if stars != null else 0
+ 	print("WIN best_streak=%d perfect=%d good=%d stars=%d/%d" % [best_streak, stats.perfect, stats.good, stats.stars, total])

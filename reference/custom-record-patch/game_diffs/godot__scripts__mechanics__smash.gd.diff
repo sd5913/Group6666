@@ -1,0 +1,39 @@
+diff --git a/godot/scripts/mechanics/smash.gd b/godot/scripts/mechanics/smash.gd
+index db24e41..a5e078b 100644
+--- a/godot/scripts/mechanics/smash.gd
++++ b/godot/scripts/mechanics/smash.gd
+@@ -39,6 +39,8 @@ func teach(at: Array, _kind := "") -> void:
+ 
+ ## Claps (and drum-roll sixteenths) on the row the player is on, clear of flips and fired walls.
+ func plan_contacts() -> void:
++	if L.custom_record:
++		return  # the custom gap pass already reserved the ceiling walls and their contacts
+ 	var first: float = L.phrases[SMASH_FROM_PHRASE - 1] if L.phrases.size() >= SMASH_FROM_PHRASE else 0.0
+ 	var launch = L.mechanic("launch")
+ 	var launches: Array = launch.launches if launch != null else []
+@@ -70,10 +72,24 @@ func plan_contacts() -> void:
+ 		b.follow = b.top == blocks[i - 1].top and b.t - blocks[i - 1].t < join
+ 
+ 
++func plan_custom_wall(t: float, next_cue: float) -> bool:
++	var tb := _block_time(t, SMASH_W)
++	# The wall's full width and the time to recover must fit before the flip down.
++	if tb + 0.25 > next_cue or not L.up_spans.any(func(s): return t - SMASH_CLEAR >= s[0] and tb + 0.25 <= s[1]):
++		return false
++	var count := blocks.size()
++	_try(t, false, 0.0, "custom_clap")
++	return blocks.size() > count
++
++
++func _block_time(t: float, width: float) -> float:
++	return L.track.t_at(L.track.x_at(t) + L.player_setting("LUNGE") + width * 0.5 + PlayerScript.RADIUS)
++
++
+ func _try(t: float, roll: bool, first: float, track: String) -> void:
+ 	# its near side a dash's lunge ahead of where the player is on the clap (tb: where it stands, as a time of run)
+ 	var k0 := SMASH_ROLL if roll else 1.0
+-	var tb: float = L.track.t_at(L.track.x_at(t) + L.player_setting("LUNGE") + SMASH_W * k0 * 0.5 + PlayerScript.RADIUS)
++	var tb := _block_time(t, SMASH_W * k0)
+ 	if t < maxf(first, 0.6) - 0.001 or tb > L.data.dur - 0.5 or L.rest_beat(t):
+ 		return
+ 	var phrase: int = L.phrases.filter(func(p): return t >= p - 0.001).size()

@@ -1,0 +1,46 @@
+diff --git a/godot/scripts/tavern_scene.gd b/godot/scripts/tavern_scene.gd
+index f0ec3d9..e919e85 100644
+--- a/godot/scripts/tavern_scene.gd
++++ b/godot/scripts/tavern_scene.gd
+@@ -8,6 +8,7 @@ const TavernPost := preload("res://shaders/tavern_post.gdshader")
+ const MenuProgress := preload("res://scripts/core/menu_progress.gd")
+ const Results := preload("res://scripts/core/results.gd")
+ const RunState := preload("res://scripts/core/run_state.gd")
++const CustomRecord := preload("res://scripts/core/custom_record.gd")
+ const Iris := preload("res://scripts/view/iris.gd")
+ const ART_SIZE := Vector2(1280.0, 720.0)
+ const PLAYER_HIT := Rect2(285.0, 365.0, 179.0, 80.0)
+@@ -27,6 +28,7 @@ var _glow: Node2D
+ var _arm: TavernLayer
+ var _clock := 0.0
+ var _opening := false
++var _opening_custom := false
+ var _offset := Vector2.ZERO
+ var _art_scale := 1.0
+ var _zoom_progress := 0.0
+@@ -194,10 +196,11 @@ func _input(event: InputEvent) -> void:
+ 			_enter_records()
+ 
+ 
+-func _enter_records() -> void:
++func _enter_records(custom := false) -> void:
+ 	if _opening:
+ 		return
+ 	_opening = true
++	_opening_custom = custom
+ 	get_viewport().set_input_as_handled()
+ 	create_tween().tween_property(_hud, "modulate:a", 0.0, 0.45)
+ 	var sequence := create_tween()
+@@ -210,6 +213,12 @@ func _enter_records() -> void:
+ 
+ 
+ func _launch_level() -> void:
++	if _opening_custom:
++		RunState.clear()
++		RunState.intro_due = false
++		RunState.tutorial_due = false
++		Iris.start(get_tree(), CustomRecord.SCENE)
++		return
+ 	var level: int = MenuProgress.next_level
+ 	if level == 1:
+ 		Results.reset()

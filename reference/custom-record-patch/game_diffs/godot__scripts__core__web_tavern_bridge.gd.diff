@@ -1,0 +1,97 @@
+diff --git a/godot/scripts/core/web_tavern_bridge.gd b/godot/scripts/core/web_tavern_bridge.gd
+index 1ad9533..c295638 100644
+--- a/godot/scripts/core/web_tavern_bridge.gd
++++ b/godot/scripts/core/web_tavern_bridge.gd
+@@ -4,10 +4,12 @@ extends Node
+ 
+ const MenuProgress := preload("res://scripts/core/menu_progress.gd")
+ const LevelInfo := preload("res://scripts/core/level_info.gd")
++const CustomRecord := preload("res://scripts/core/custom_record.gd")
+ const TAVERN_PATH := "res://scenes/tavern.tscn"
+ 
+ var _embedded := false
+ var _open_callback: JavaScriptObject
++var _open_custom_callback: JavaScriptObject
+ var _last_tavern_id := 0
+ 
+ 
+@@ -25,7 +27,9 @@ func _ready() -> void:
+ 		if cleared_level >= 1 and cleared_level <= LevelInfo.COUNT:
+ 			MenuProgress.advance_from(cleared_level)
+ 	_open_callback = JavaScriptBridge.create_callback(_open_records)
++	_open_custom_callback = JavaScriptBridge.create_callback(_open_custom_record)
+ 	JavaScriptBridge.get_interface("window").openTavernRecords = _open_callback
++	JavaScriptBridge.get_interface("window").openCustomTavernRecord = _open_custom_callback
+ 
+ 
+ func _process(_delta: float) -> void:
+@@ -35,16 +39,67 @@ func _process(_delta: float) -> void:
+ 	if scene.get_instance_id() == _last_tavern_id:
+ 		return
+ 	_last_tavern_id = scene.get_instance_id()
+-	var message := JSON.stringify({
++	_post({
+ 		"type": "tavern-ready",
+ 		"nextLevel": MenuProgress.next_level,
+ 		"displayLevel": MenuProgress.display_level,
+ 		"chairColor": "#" + MenuProgress.preview_color().to_html(false),
+ 	})
+-	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % message)
+ 
+ 
+ func _open_records(_args: Array) -> void:
+ 	var scene := get_tree().current_scene
+ 	if scene != null and scene.scene_file_path == TAVERN_PATH:
+ 		scene.call("_enter_records")
++
++
++func _open_custom_record(args: Array) -> void:
++	var scene := get_tree().current_scene
++	if scene == null or scene.scene_file_path != TAVERN_PATH or scene.get("_opening"):
++		_post({"type": "custom-record-error", "message": "The turntable is busy. Try again from the tavern."})
++		return
++	var failure := _load_custom_record(args)
++	if not failure.is_empty():
++		_post({"type": "custom-record-error", "message": failure})
++		return
++	scene.call("_enter_records", true)
++	_post({"type": "custom-record-started"})
++
++
++func _load_custom_record(args: Array) -> String:
++	if args.size() != 3 or not (args[0] is String and args[1] is String):
++		return "The record data could not be transferred. Choose the song again."
++	var metadata = JSON.parse_string(args[1])
++	if not (metadata is Dictionary and metadata.get("title") is String and metadata.get("kicks") is Array):
++		return "The generated drum chart could not be read. Choose the song again."
++	if not (metadata.get("snares", []) is Array and metadata.get("glides", []) is Array
++			and metadata.get("flips", []) is Array and metadata.get("bands", []) is Array
++			and metadata.get("snareCandidates", []) is Array):
++		return "The generated obstacle chart could not be read. Choose the song again."
++	var duration: Variant = metadata.get("duration")
++	if not (duration is float or duration is int):
++		return "The generated drum chart has no duration."
++	var bytes := PackedByteArray()
++	if args[2] is PackedByteArray:
++		bytes = args[2]
++	elif args[2] is JavaScriptObject and JavaScriptBridge.is_js_buffer(args[2]):
++		var buffer: JavaScriptObject = args[2]
++		if buffer.byteLength > 0 and buffer.byteLength <= 50 * 1024 * 1024:
++			bytes = JavaScriptBridge.js_buffer_to_packed_byte_array(buffer)
++	if bytes.is_empty() or bytes.size() > 50 * 1024 * 1024:
++		return "The browser could not pass the audio to the game. Choose the song again."
++	var stream: AudioStream
++	match args[0]:
++		"mp3": stream = AudioStreamMP3.load_from_buffer(bytes)
++		"wav": stream = AudioStreamWAV.load_from_buffer(bytes)
++	if stream == null:
++		return "The game could not decode this file. Try an MP3 or PCM WAV."
++	if not CustomRecord.prepare(metadata.title, float(duration), metadata.kicks, stream,
++			metadata.get("snares", []), metadata.get("glides", []), metadata.get("flips", []),
++			metadata.get("bands", []), metadata.get("snareCandidates", [])):
++		return "There are no playable musical cues in this excerpt. Try a different song."
++	return ""
++
++
++func _post(payload: Dictionary) -> void:
++	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % JSON.stringify(payload))

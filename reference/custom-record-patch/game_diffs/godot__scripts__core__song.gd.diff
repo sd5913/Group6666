@@ -1,0 +1,18 @@
+diff --git a/godot/scripts/core/song.gd b/godot/scripts/core/song.gd
+index 175d34f..593ff3e 100644
+--- a/godot/scripts/core/song.gd
++++ b/godot/scripts/core/song.gd
+@@ -15,7 +15,12 @@ func load_for(level_path: String) -> void:
+ 	if not FileAccess.file_exists(path):
+ 		push_warning("no MIDI notes at %s (run tools/midi_notes.py)" % path)
+ 		return
+-	tracks = JSON.parse_string(FileAccess.get_file_as_string(path)).tracks
++	load_tracks(JSON.parse_string(FileAccess.get_file_as_string(path)).tracks)
++
++
++func load_tracks(notes_by_track: Dictionary) -> void:
++	tracks = notes_by_track
++	_starts.clear()
+ 	for k in tracks:
+ 		var s := PackedFloat64Array()
+ 		for n in tracks[k]:

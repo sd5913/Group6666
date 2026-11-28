@@ -1,0 +1,19 @@
+diff --git a/godot/scripts/view/hud.gd b/godot/scripts/view/hud.gd
+index 55a88ee..e97ea0c 100644
+--- a/godot/scripts/view/hud.gd
++++ b/godot/scripts/view/hud.gd
+@@ -208,8 +208,12 @@ func setup(tips: Array) -> void:
+ 	title = _label(22, 1, 2, HORIZONTAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_TOP)
+ 	_title_fit = _fits[-1]
+ 	title.label_settings.outline_color = OUTLINE  # (readable over a pale sky, like the popup)
+-	_title_short = "Level %d - %s - %s" % [d.level, d.letter, d.song]
+-	_title_full = _title_short + (" (Final)" if d.get("final", false) else " (Training: Theme %s)" % d.section)
++	if L.get("custom_record") == true:
++		_title_short = d.song
++		_title_full = "Custom record - " + _title_short
++	else:
++		_title_short = "Level %d - %s - %s" % [d.level, d.letter, d.song]
++		_title_full = _title_short + (" (Final)" if d.get("final", false) else " (Training: Theme %s)" % d.section)
+ 	title.text = _title_full
+ 	score = _label(22, 1, 2, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_TOP)
+ 	_score_fit = _fits[-1]

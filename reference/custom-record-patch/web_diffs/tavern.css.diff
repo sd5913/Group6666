@@ -1,0 +1,484 @@
+diff --git a/tavern.css b/tavern.css
+index be7a88e..6a01fa0 100644
+--- a/tavern.css
++++ b/tavern.css
+@@ -1,237 +1,242 @@
+-:root {
+-  color-scheme: dark;
+-  font-family: Georgia, serif;
+-  color: #f7e7cc;
+-  background: #181011;
+-  --gold: #eab878;
+-  --line: #986543;
+-  --dark: #25191a;
+-}
+-
+-*, *::before, *::after { box-sizing: border-box; }
+-[hidden] { display: none !important; }
+-body { margin: 0; }
+-button { font: inherit; color: inherit; }
+-button:not(:disabled) { cursor: pointer; }
+-button:focus-visible { outline: 2px solid #ffe2a7; outline-offset: 5px; }
+-
+-.home, .tavern { position: relative; z-index: 1; }
+-
+-@font-face {
+-  font-family: Upheaval;
+-  src: url('tavern_upheavtt.ttf') format('truetype');
+-  font-display: swap;
+-}
+-
+-.home {
+-  display: grid;
+-  min-height: 100svh;
+-  place-items: center;
+-  background: #120b0b;
+-}
+-
+-.home-stage {
+-  position: relative;
+-  width: min(100%, calc(100svh * 16 / 9));
+-  aspect-ratio: 16 / 9;
+-  container-type: inline-size;
+-  text-align: center;
+-  background: #1e100f url('slime-pub-room.png') center / 100% 100%;
+-  image-rendering: pixelated;
+-}
+-
+-.home-stage canvas { display: block; width: 100%; height: 100%; }
+-
+-.home h1 {
+-  position: absolute;
+-  top: 13.6%;
+-  left: 50%;
+-  margin: 0;
+-  transform: translate(-50%, -50%);
+-  color: #ffdf9e;
+-  text-shadow: .21cqw .42cqw #6b3927;
+-  font: normal 8.33cqw/1 Upheaval, monospace;
+-  letter-spacing: .24cqw;
+-  white-space: nowrap;
+-  text-transform: uppercase;
+-}
+-
+-.home .action {
+-  position: absolute;
+-  top: 84.8%;
+-  left: 50%;
+-  display: flex;
+-  justify-content: space-between;
+-  align-items: center;
+-  gap: .6em;
+-  width: max(158px, 28.5%);
+-  min-height: 40px;
+-  height: 9%;
+-  padding: 0 max(.75rem, 2.2cqw);
+-  transform: translate(-50%, -50%);
+-  border: max(2px, .42cqw) solid #72acc6;
+-  background: #294964;
+-  box-shadow: 0 0 0 max(2px, .31cqw) #1d293a, 0 .7cqw #14121e, inset 0 .21cqw #4b7b98;
+-  color: #eff5fb;
+-  font: normal max(14px, 2.08cqw)/1 Upheaval, monospace;
+-  white-space: nowrap;
+-  text-transform: uppercase;
+-}
+-
+-.home .action:hover:not(:disabled) { background: #355a76; }
+-.home .action:disabled { opacity: .64; }
+-.home .action span { margin: 0; }
+-.home p {
+-  position: absolute;
+-  top: 94%;
+-  inset-inline: .5rem;
+-  margin: 0;
+-  color: #e5bd97;
+-  font: max(11px, .95cqw)/1.25 'Courier New', monospace;
+-}
+-
+-.tavern {
+-  width: min(100%, calc(100svh * 16 / 9));
+-  min-height: 100svh;
+-  margin-inline: auto;
+-  display: grid;
+-  align-content: center;
+-  background: #181011;
+-}
+-
+-.scene { position: relative; aspect-ratio: 16 / 9; }
+-.skip-intro { position: absolute; top: 3%; right: 2%; }
+-.intro-caption {
+-  position: absolute; inset: auto 4% 3%; margin: 0; text-align: center;
+-  color: #fff0d6; background: #241a29f2; border-block: 1px solid #926b55;
+-  padding: .48em 1em; font: bold clamp(.8rem, 1.65vw, 1.6rem)/1.35 'Courier New', monospace;
+-}
+-.scene-art { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+-
+-.counter-record {
+-  position: absolute;
+-  top: 49%;
+-  left: 24.1%;
+-  width: 11.9%;
+-  min-width: 30px;
+-  height: 11.5%;
+-  min-height: 26px;
+-  padding: 0;
+-  border: 0;
+-  background: transparent;
+-}
+-
+-.counter-record:focus-visible { outline: none; }
+-.conversation {
+-  position: absolute;
+-  left: 50%;
+-  bottom: max(4vh, env(safe-area-inset-bottom));
+-  transform: translateX(-50%);
+-  display: flex;
+-  width: min(83%, 880px);
+-  align-items: flex-end;
+-  justify-content: space-between;
+-  gap: 1.65rem;
+-  padding: 1.15rem 1.4rem;
+-  background: #25182a;
+-  border: 2px solid var(--line);
+-  box-shadow: 0 0 0 3px #160e12, inset 0 0 0 3px #392325, 0 8px 0 #120d0db8;
+-}
+-
+-.speaker { margin: 0 0 .45rem; color: #ffa9c6; font: bold .76rem/1.3 'Courier New', monospace; letter-spacing: .11em; text-transform: uppercase; }
+-.dialogue { margin: 0; font: 600 clamp(.92rem, 1.55vw, 1.3rem)/1.45 'Courier New', monospace; }
+-
+-.action {
+-  flex: none;
+-  min-height: 43px;
+-  padding: .6rem .85rem;
+-  background: #53312c;
+-  border: 1px solid #ae7850;
+-  box-shadow: inset 0 -2px #3b231f, 2px 2px #150e11;
+-  color: #ffdda4;
+-  font: bold .8rem/1.2 'Courier New', monospace;
+-}
+-
+-.action:hover { background: #694036; }
+-.action span { margin-left: .25em; }
+-
+-.record-picker {
+-  width: min(calc(100% - 2.7rem), 460px);
+-  max-height: calc(100svh - 2rem);
+-  padding: 1.35rem;
+-  color: #f7e7cc;
+-  background: var(--dark);
+-  border: 2px solid #b28155;
+-  box-shadow: 0 0 0 4px #231419, inset 0 0 0 3px #4c312e, 0 12px 0 #100b0db8;
+-}
+-
+-.record-picker::backdrop { background: #160e12c2; }
+-.picker-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; }
+-.picker-top h1 { margin: 0; font-size: clamp(1.35rem, 4vw, 1.75rem); font-weight: normal; color: #ffdda4; }
+-.close-picker { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid #795139; background: #3c2425; color: var(--gold); font: 1.45rem/1 Georgia, serif; }
+-.close-picker:hover { background: #53312c; }
+-
+-.record-option {
+-  display: flex;
+-  width: 100%;
+-  min-height: 118px;
+-  align-items: center;
+-  gap: 1.1rem;
+-  padding: .95rem;
+-  background: #412729;
+-  border: 1px solid var(--line);
+-  box-shadow: inset 0 -3px #2f1d20;
+-  text-align: left;
+-}
+-
+-.record-option:hover { background: #543234; border-color: #d29c66; }
+-.album-art { position: relative; flex: none; display: block; width: 108px; height: 80px; }
+-.album-vinyl { position: absolute; right: 0; top: 3px; width: 74px; aspect-ratio: 1; border-radius: 50%; border: 2px solid #110d12; background: repeating-radial-gradient(circle, #21191e 0 4px, #3a2a35 5px, #21191e 6px 7px); }
+-.album-vinyl::after { position: absolute; content: ''; inset: 34%; border-radius: 50%; background: radial-gradient(circle, #1b111a 0 15%, #e898ac 17% 34%, #b04965 39%); }
+-.album-sleeve { position: absolute; inset: 0 auto auto 0; width: 80px; height: 80px; image-rendering: pixelated; border: 2px solid #965575; background: #342336; box-shadow: 2px 2px #1a1120; }
+-
+-.record-copy { display: grid; gap: .35rem; }
+-.record-copy strong { font-size: clamp(1.05rem, 4vw, 1.4rem); line-height: 1.17; }
+-.record-copy > span { color: #f2adbf; font-size: .91rem; }
+-.record-copy .play-label { margin-top: .35rem; color: #ffdda4; font: bold .76rem/1.3 'Courier New', monospace; }
+-.launch-error { margin-bottom: 0; color: #ffbac6; line-height: 1.4; }
+-
+-.game { position: fixed; inset: 0; width: 100%; height: 100%; }
+-.game { z-index: 0; border: 0; background: #181424; }
+-.game[inert] { opacity: 0; pointer-events: none; }
+-.noscript { margin: 1rem; }
+-
+-@media (max-aspect-ratio: 4/3) {
+-  .tavern { width: 100%; }
+-  .conversation { position: relative; left: auto; bottom: auto; transform: none; width: min(calc(100% - 2rem), 660px); margin: 1.25rem auto 0; }
+-}
+-
+-@media (max-width: 560px) {
+-  .conversation { flex-wrap: wrap; justify-content: flex-end; gap: .7rem; padding: .9rem 1rem; }
+-  .conversation-copy { flex-basis: 100%; }
+-  .record-picker { padding: 1rem; }
+-  .record-option { gap: .75rem; padding: .75rem; }
+-  .album-art { width: 84px; height: 66px; }
+-  .album-sleeve { width: 66px; height: 66px; }
+-  .album-vinyl { width: 60px; }
+-}
+-
+-/* The current Godot tavern paints the art. These controls sit over it. */
+-.home { z-index: 2; }
+-.tavern { z-index: 1; width: 100%; background: transparent; pointer-events: none; }
+-.tavern .scene { width: min(100%, calc(100svh * 16 / 9)); margin-inline: auto; }
+-.counter-record { top: 50.7%; left: 22.3%; width: 14%; height: 11.1%; pointer-events: auto; }
+-.conversation { pointer-events: auto; }
+-.game[inert] { opacity: 1; pointer-events: none; }
+-body.playing .game { pointer-events: auto; }
+-.prologue { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+-.prologue .skip-intro { pointer-events: auto; }
+-.prologue .intro-caption { position: absolute; inset: auto 4% 3%; }
+-body.prologue-active .game { animation: story-camera 7.5s ease-in-out both; }
+-@keyframes story-camera {
+-  from { transform: scale(1.08) translateX(1.5%); }
+-  to { transform: scale(1); }
+-}
+-@media (prefers-reduced-motion: reduce) {
+-  body.prologue-active .game { animation: none; }
+-}
++:root {
++  color-scheme: dark;
++  font-family: Georgia, serif;
++  color: #f7e7cc;
++  background: #181011;
++  --gold: #eab878;
++  --line: #986543;
++  --dark: #25191a;
++}
++
++*, *::before, *::after { box-sizing: border-box; }
++[hidden] { display: none !important; }
++body { margin: 0; }
++button { font: inherit; color: inherit; }
++button:not(:disabled) { cursor: pointer; }
++button:focus-visible { outline: 2px solid #ffe2a7; outline-offset: 5px; }
++
++.home, .tavern { position: relative; z-index: 1; }
++
++@font-face {
++  font-family: Upheaval;
++  src: url('tavern_upheavtt.ttf') format('truetype');
++  font-display: swap;
++}
++
++.home {
++  display: grid;
++  min-height: 100svh;
++  place-items: center;
++  background: #120b0b;
++}
++
++.home-stage {
++  position: relative;
++  width: min(100%, calc(100svh * 16 / 9));
++  aspect-ratio: 16 / 9;
++  container-type: inline-size;
++  text-align: center;
++  background: #1e100f url('slime-pub-room.png') center / 100% 100%;
++  image-rendering: pixelated;
++}
++
++.home-stage canvas { display: block; width: 100%; height: 100%; }
++
++.home h1 {
++  position: absolute;
++  top: 13.6%;
++  left: 50%;
++  margin: 0;
++  transform: translate(-50%, -50%);
++  color: #ffdf9e;
++  text-shadow: .21cqw .42cqw #6b3927;
++  font: normal 8.33cqw/1 Upheaval, monospace;
++  letter-spacing: .24cqw;
++  white-space: nowrap;
++  text-transform: uppercase;
++}
++
++.home .action {
++  position: absolute;
++  top: 84.8%;
++  left: 50%;
++  display: flex;
++  justify-content: space-between;
++  align-items: center;
++  gap: .6em;
++  width: max(158px, 28.5%);
++  min-height: 40px;
++  height: 9%;
++  padding: 0 max(.75rem, 2.2cqw);
++  transform: translate(-50%, -50%);
++  border: max(2px, .42cqw) solid #72acc6;
++  background: #294964;
++  box-shadow: 0 0 0 max(2px, .31cqw) #1d293a, 0 .7cqw #14121e, inset 0 .21cqw #4b7b98;
++  color: #eff5fb;
++  font: normal max(14px, 2.08cqw)/1 Upheaval, monospace;
++  white-space: nowrap;
++  text-transform: uppercase;
++}
++
++.home .action:hover:not(:disabled) { background: #355a76; }
++.home .action:disabled { opacity: .64; }
++.home .action span { margin: 0; }
++.home p {
++  position: absolute;
++  top: 94%;
++  inset-inline: .5rem;
++  margin: 0;
++  color: #e5bd97;
++  font: max(11px, .95cqw)/1.25 'Courier New', monospace;
++}
++
++.tavern {
++  width: min(100%, calc(100svh * 16 / 9));
++  min-height: 100svh;
++  margin-inline: auto;
++  display: grid;
++  align-content: center;
++  background: #181011;
++}
++
++.scene { position: relative; aspect-ratio: 16 / 9; }
++.skip-intro { position: absolute; top: 3%; right: 2%; }
++.intro-caption {
++  position: absolute; inset: auto 4% 3%; margin: 0; text-align: center;
++  color: #fff0d6; background: #241a29f2; border-block: 1px solid #926b55;
++  padding: .48em 1em; font: bold clamp(.8rem, 1.65vw, 1.6rem)/1.35 'Courier New', monospace;
++}
++.scene-art { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
++
++.counter-record {
++  position: absolute;
++  top: 49%;
++  left: 24.1%;
++  width: 11.9%;
++  min-width: 30px;
++  height: 11.5%;
++  min-height: 26px;
++  padding: 0;
++  border: 0;
++  background: transparent;
++}
++
++.counter-record:focus-visible { outline: none; }
++.conversation {
++  position: absolute;
++  left: 50%;
++  bottom: max(4vh, env(safe-area-inset-bottom));
++  transform: translateX(-50%);
++  display: flex;
++  width: min(83%, 880px);
++  align-items: flex-end;
++  justify-content: space-between;
++  gap: 1.65rem;
++  padding: 1.15rem 1.4rem;
++  background: #25182a;
++  border: 2px solid var(--line);
++  box-shadow: 0 0 0 3px #160e12, inset 0 0 0 3px #392325, 0 8px 0 #120d0db8;
++}
++
++.speaker { margin: 0 0 .45rem; color: #ffa9c6; font: bold .76rem/1.3 'Courier New', monospace; letter-spacing: .11em; text-transform: uppercase; }
++.dialogue { margin: 0; font: 600 clamp(.92rem, 1.55vw, 1.3rem)/1.45 'Courier New', monospace; }
++
++.action {
++  flex: none;
++  min-height: 43px;
++  padding: .6rem .85rem;
++  background: #53312c;
++  border: 1px solid #ae7850;
++  box-shadow: inset 0 -2px #3b231f, 2px 2px #150e11;
++  color: #ffdda4;
++  font: bold .8rem/1.2 'Courier New', monospace;
++}
++
++.action:hover { background: #694036; }
++.action span { margin-left: .25em; }
++
++.record-picker {
++  width: min(calc(100% - 2.7rem), 460px);
++  max-height: calc(100svh - 2rem);
++  padding: 1.35rem;
++  color: #f7e7cc;
++  background: var(--dark);
++  border: 2px solid #b28155;
++  box-shadow: 0 0 0 4px #231419, inset 0 0 0 3px #4c312e, 0 12px 0 #100b0db8;
++}
++
++.record-picker::backdrop { background: #160e12c2; }
++.picker-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; }
++.picker-top h1 { margin: 0; font-size: clamp(1.35rem, 4vw, 1.75rem); font-weight: normal; color: #ffdda4; }
++.close-picker { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid #795139; background: #3c2425; color: var(--gold); font: 1.45rem/1 Georgia, serif; }
++.close-picker:hover { background: #53312c; }
++
++.record-option {
++  display: flex;
++  width: 100%;
++  min-height: 118px;
++  align-items: center;
++  gap: 1.1rem;
++  padding: .95rem;
++  background: #412729;
++  border: 1px solid var(--line);
++  box-shadow: inset 0 -3px #2f1d20;
++  text-align: left;
++}
++
++.record-option:hover { background: #543234; border-color: #d29c66; }
++.album-art { position: relative; flex: none; display: block; width: 108px; height: 80px; }
++.album-vinyl { position: absolute; right: 0; top: 3px; width: 74px; aspect-ratio: 1; border-radius: 50%; border: 2px solid #110d12; background: repeating-radial-gradient(circle, #21191e 0 4px, #3a2a35 5px, #21191e 6px 7px); }
++.album-vinyl::after { position: absolute; content: ''; inset: 34%; border-radius: 50%; background: radial-gradient(circle, #1b111a 0 15%, #e898ac 17% 34%, #b04965 39%); }
++.album-sleeve { position: absolute; inset: 0 auto auto 0; width: 80px; height: 80px; image-rendering: pixelated; border: 2px solid #965575; background: #342336; box-shadow: 2px 2px #1a1120; }
++
++.record-copy { display: grid; gap: .35rem; }
++.record-copy strong { font-size: clamp(1.05rem, 4vw, 1.4rem); line-height: 1.17; }
++.record-copy > span { color: #f2adbf; font-size: .91rem; }
++.record-copy .play-label { margin-top: .35rem; color: #ffdda4; font: bold .76rem/1.3 'Courier New', monospace; }
++.launch-error { margin-bottom: 0; color: #ffbac6; line-height: 1.4; }
++.custom-record { border-top: 1px solid #6f4b42; margin-top: 1rem; padding-top: .85rem; }
++.custom-record h2 { margin: 0; color: #ffdda4; font-size: 1.12rem; }
++.custom-record p { margin: .45rem 0 .75rem; color: #e7cbb6; font-size: .9rem; overflow-wrap: anywhere; }
++.custom-record-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
++.custom-record-actions .action:disabled { opacity: .65; cursor: wait; }
++
++.game { position: fixed; inset: 0; width: 100%; height: 100%; }
++.game { z-index: 0; border: 0; background: #181424; }
++.game[inert] { opacity: 0; pointer-events: none; }
++.noscript { margin: 1rem; }
++
++@media (max-aspect-ratio: 4/3) {
++  .tavern { width: 100%; }
++  .conversation { position: relative; left: auto; bottom: auto; transform: none; width: min(calc(100% - 2rem), 660px); margin: 1.25rem auto 0; }
++}
++
++@media (max-width: 560px) {
++  .conversation { flex-wrap: wrap; justify-content: flex-end; gap: .7rem; padding: .9rem 1rem; }
++  .conversation-copy { flex-basis: 100%; }
++  .record-picker { padding: 1rem; }
++  .record-option { gap: .75rem; padding: .75rem; }
++  .album-art { width: 84px; height: 66px; }
++  .album-sleeve { width: 66px; height: 66px; }
++  .album-vinyl { width: 60px; }
++}
++
++/* The current Godot tavern paints the art. These controls sit over it. */
++.home { z-index: 2; }
++.tavern { z-index: 1; width: 100%; background: transparent; pointer-events: none; }
++.tavern .scene { width: min(100%, calc(100svh * 16 / 9)); margin-inline: auto; }
++.counter-record { top: 50.7%; left: 22.3%; width: 14%; height: 11.1%; pointer-events: auto; }
++.conversation { pointer-events: auto; }
++.game[inert] { opacity: 1; pointer-events: none; }
++body.playing .game { pointer-events: auto; }
++.prologue { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
++.prologue .skip-intro { pointer-events: auto; }
++.prologue .intro-caption { position: absolute; inset: auto 4% 3%; }
++body.prologue-active .game { animation: story-camera 7.5s ease-in-out both; }
++@keyframes story-camera {
++  from { transform: scale(1.08) translateX(1.5%); }
++  to { transform: scale(1); }
++}
++@media (prefers-reduced-motion: reduce) {
++  body.prologue-active .game { animation: none; }
++}

@@ -11,6 +11,11 @@
 
 **现在的问题：** 用户试玩后说，生成的关卡全是“几级踏板 + 一堵墙”，和音乐没关系。原因是规则：每层固定只用一两种机关，而墙在三首歌里占到 63–79%。
 
+**最重要的一条：主线要一直跑得通，改了以后不能变差。**
+- 主线：`node analyzer/test/regen.mjs` 跑六首歌，全部自动通关。
+- 任何新东西，包括从队友补丁里拿过来的，都先放在一个默认关着的开关后面。
+- 打开开关后，六首照样通关、文末“基准”一节里的数字一个都没变差，才把开关默认打开。做不到就保持关闭，并写下原因。
+
 ## 甲：背景、地形、机关（游戏这边，`godot/`）
 
 负责把生成的关卡“演”出来。不能改坏游戏原来的五关。
@@ -31,8 +36,10 @@
    - 滑翔、冲锋后追回节拍的时间，也改成按拍数算。
    - 只用在自定义关卡上。
    - `tools/autoplay_check.gd` 里加上落地时刻的记录，标准是 ≥ 90% 的落地离拍子 ≤ 25 ms。
-4. **有空再接新机关：翻转 flip、下潜 plunge**
-   - 照 `GLIDE_TRACK` / `SLAM_TRACK` 的写法，每种机关读自己的音轨 `g_flip` / `g_plunge`，调参项叫 `FLIP_TRACK` / `PLUNGE_TRACK`，在 `config/tuning.csv` 里写说明。
+4. **接新机关：先接翻转 flip 和倒挂跑道上的撞墙 smash（12/2 起）**
+   - 队友的 Custom record 补丁里这两种已经能跑，代码按下面“队友之前的补丁”一节拿过来，改成读音轨。
+   - 照 `GLIDE_TRACK` / `SLAM_TRACK` 的写法：翻转读 `g_flip`（成对：翻上去、翻回来），撞墙读 `g_smash`；调参项叫 `FLIP_TRACK` / `SMASH_TRACK`，在 `config/tuning.csv` 里写说明。
+   - 下潜 plunge 排在这两种之后。
    - 告诉乙每种机关按下前后各要空多少秒，乙要填进 `analyzer/plan.js` 的 `room()`。
 5. **网页版导出（12/4）**
    - 步骤见 `BLANK_RECORD_STATUS.md` 待办第 4 条：只换 `index.pck`，改 `midi-runner.html` 里的 `mainPack` 和 `fileSizes`，把 `index.html` 的 `?v=` 加一。
@@ -56,8 +63,18 @@
    - 现在 Bubblegum 是 83%。
    - 怀疑是旋律的按键放在了 16 分音符网格上，没放在起音的真实时间上。用 `analyzer/test/sync.mjs` 按机关分开看是哪种偏了。
 4. **接甲做好的新机关**
-   - 加进组合里，比如旋律往下走用下潜或翻转。
+   - 加一套组合 E，“倒挂段”：满段或高潮的一整段，开头在强底鼓上翻上去，结尾翻回来，中间在拍手的重音上放撞墙。玩家一眼就能看出换段了。
    - 在 `room()` 里填上每种机关前后要空的时间。
+5. **有空再做：用 hear-score 换掉旋律层**
+   - [hear-score](https://github.com/LiRenTech/hear-score) 是队友之前做的扒谱工具（Apache-2.0），在浏览器里跑 Spotify Basic Pitch。
+   - 第 1、2 步都过了以后再做：关卡单调是规则的问题，不是扒谱精度的问题。
+   - 接法：`analyze()` 多收一个可选参数 `opts.notes`，格式 `[{t, dur, midi, vel}]`，时间以秒计。
+     - 有它时，旋律层用它：同一时刻只取最高的音，并限在主旋律的音域里。
+     - 没有它时，照旧用现在自己的音高跟踪。
+   - 先在 node 测试里试：把 hear-score 导出的 MIDI 转成 JSON 喂进去，比较 `layout.mjs` 和 `sync.mjs` 的数字。变好了再接进网页。
+   - 局限：Basic Pitch 对整首混音（有鼓、有人声）会出错音和八度错，它的 README 自己也这么写。
+   - 它的扒鼓页（HPSS 加频带起音）和我们现在的做法差不多，不用换。
+   - 网页的代价：TensorFlow.js、模型和 WASM 要随网站一起打包，分析时间也会变长。做成酒馆里可选的“精细分析”。
 
 **验收（六首都要过，`regen.mjs` 最后会打出来）：**
 - 全部通关。
@@ -65,6 +82,32 @@
 - 相邻段落用的组合不一样。
 - 同样的布局键，≥ 80% 的小节按键一样。
 - 对拍 ≥ 90%（第 2 步做完以后）。
+
+## 队友之前的 Custom record 补丁怎么用
+
+原包和拆出来的文件都在 `reference/custom-record-patch/`。那里的 README 写了每个文件用不用、甲和乙各拿什么、怎么单独跑起他的原版。
+
+`Slime-Pub-GitHub-Feature-Patch.zip` 是另一条“歌 → 关卡”的路。它基于 GitHub main 的旧提交 0e16175，现在的仓库里没有合进去。
+- **找鼓：** 网页里用 hear-score 的扒鼓功能找底鼓和军鼓：先把鼓声和别的声音分开，再按频段找起音。
+- **搭关卡：** 在 Godot 里现场搭（`custom_record.gd`、`level_custom.tscn`）。歌最长 60 秒，只有 1 条命。
+- **机关：** 固定是 flip、glide、drums、walls、jaws、smash。
+  - 在强底鼓上成对翻转：翻上倒挂跑道，再翻回来，大约每 16–20 秒一对。
+  - 持续响的段落用滑翔。
+  - 两个机关之间空出 1.5 秒以上就补一下：地面上补合拢柱子，倒挂跑道上补撞墙。
+- **弹起更柔：** `bar_height` 1.2、`pump_height` 0.3。
+
+**不整包合入，原因：**
+- 它改了 `index.html`、`midi-runner.html`、`tavern-ui.js`、`tavern.css`，还带着旧 `index.pck` 的二进制增量，和现在空白唱片的接法冲突。酒馆里出现两个“上传歌曲”的入口，玩家也会糊涂。
+- 它按秒数隔开机关，没有拍子和小节，做不到“同样的音乐，同样的关卡”。
+
+**要拿过来的：**
+- 甲：
+  - 翻转，以及倒挂跑道上的撞墙：`flip.gd`、`smash.gd`、`jaws.gd` 里 `custom_record` 分支的改动。改成读 `g_flip` / `g_smash` 音轨。
+  - `custom_record` 这个判断换成“这是生成的关卡”，也就是 `level.json` 里的 `custom: true`。
+  - 更柔的弹起设置，可以在生成的关卡上试试。
+- 乙：
+  - 倒挂段的思路，见乙的第 4 条。
+  - `vendor/hear-score/drums.js` 可以在 node 测试里和我们自己的底鼓、拍手检测比一比，哪个准用哪个。
 
 ## 两个人之间的约定
 
@@ -106,3 +149,19 @@ node analyzer/test/layout_diff.mjs analyzer/test/out/gen_<名字>
 - `layout_diff.mjs` 看同一组的布局是计划时就不一样，还是游戏丢掉了。
 - 只跑一首：`node analyzer/test/regen.mjs tuesday=godot/assets/music/levels/level1_intro_oga_tuesday_morning.ogg`
 - 2026-11-29 用 Tuesday 跑过一遍：通关，同组布局一样 85%。
+
+## 基准（2026-11-29，现在仓库里的 v2，用 `regen.mjs` 跑出来）
+
+以后每次改完都和这张表比，任何一项都不能变差。机关占比和布局一样的标准，第 1 步做完之后才要求过线；在那之前只要求不比这张表差。
+
+| 歌 | 自动通关 | 按键数 | 用得最多的机关 | 同组同档布局一样 |
+|---|---|---|---|---|
+| Bubblegum | 通关 | 96 | 踏板 46% | 100% |
+| Tuesday | 通关 | 20 | 下砸 35% | 85% |
+| Hypnotic | 通关 | 14 | 滑翔 57% | 96% |
+| Aprils | 通关 | 24 | 墙 62% | 93% |
+| Moon | 通关 | 18 | 墙 72% | 100% |
+| Theme | 通关 | 24 | 墙 79% | 95% |
+
+- 对拍（按键离起音 ≤ 25 ms）：Bubblegum 83%（11/28 量的），另外五首还没量过。用 `analyzer/test/sync.mjs` 量。
+- 目标：用得最多的机关 ≤ 35%，布局一样 ≥ 80%，对拍 ≥ 90%。

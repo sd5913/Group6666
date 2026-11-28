@@ -1,0 +1,46 @@
+diff --git a/godot/tools/autoplay_check.gd b/godot/tools/autoplay_check.gd
+index 2bad5f0..f60f0eb 100644
+--- a/godot/tools/autoplay_check.gd
++++ b/godot/tools/autoplay_check.gd
+@@ -1,4 +1,5 @@
+ extends SceneTree
++const CustomRecord := preload("res://scripts/core/custom_record.gd")
+ ## Headless playthrough of one level (--level=N). Modes (after `--`):
+ ##   (none)      autoplay: every drum, air dash and jaw on the beat
+ ##   --late      jump 0.15 s after every kick, air-dash 0.08 s late, dash right on the clap
+@@ -20,17 +21,34 @@ var trace_dt := 0.05
+ 
+ func _initialize() -> void:
+ 	var lv := 1
++	var custom_plan := ""
++	var custom_audio := ""
+ 	for a in OS.get_cmdline_user_args():
+ 		if a in ["--late", "--early", "--dashonly", "--noinput"]:
+ 			mode = a.substr(2)
+ 		elif a.begins_with("--level="):
+ 			lv = int(a.substr(8))
++		elif a.begins_with("--custom-plan="):
++			custom_plan = a.substr(14)
++		elif a.begins_with("--custom-audio="):
++			custom_audio = a.substr(15)
+ 		elif a.begins_with("--trace="):  # --trace=45.5,47.5: print the player every 0.05 s in that window
+ 			trace_from = float(a.substr(8).split(",")[0])
+ 			trace_to = float(a.substr(8).split(",")[1])
+ 			if a.substr(8).split(",").size() > 2:
+ 				trace_dt = float(a.substr(8).split(",")[2])
+-	level = load("res://scenes/level_%d.tscn" % lv).instantiate()
++	if not custom_plan.is_empty():
++		var plan = JSON.parse_string(FileAccess.get_file_as_string(custom_plan))
++		var stream = AudioStreamMP3.load_from_buffer(FileAccess.get_file_as_bytes(custom_audio))
++		if not (plan is Dictionary and stream != null and CustomRecord.prepare(plan.title,
++				float(plan.duration), plan.kicks, stream, plan.snares, plan.glides, plan.flips,
++				plan.get("bands", []), plan.get("snareCandidates", []))):
++			print("RESULT invalid custom plan")
++			quit(1)
++			return
++		level = load(CustomRecord.SCENE).instantiate()
++	else:
++		level = load("res://scenes/level_%d.tscn" % lv).instantiate()
+ 	root.add_child(level)
+ 
+ 
