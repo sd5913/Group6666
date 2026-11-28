@@ -46,7 +46,8 @@ func plan_contacts() -> void:
 		var g: float = L.data.first_bar_at
 		while g < L.data.dur:
 			if L.beat_of(g) in [2, 4] and not launches.any(func(r): return absf(r.t - g) < 0.05):
-				var on: Array = L.note_on(g, "clap,kick,hat,bass,lead")
+				# (a generated level's thin parts: only on a drum hit)
+				var on: Array = L.note_on(g, "clap,kick" if L.thin_at(g) else "clap,kick,hat,bass,lead")
 				if not on.is_empty():
 					_try(on[0], false, first, on[1])
 			g += L.beat

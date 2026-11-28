@@ -104,7 +104,7 @@ func _groove() -> Array:
 	while b <= L.data.dur - 1.5:
 		var phrase: int = L.phrases.filter(func(p): return b >= p - 0.001).size()
 		var k: int = every[clampi(phrase - 1, 0, every.size() - 1)] if not every.is_empty() else 1
-		if n % k == 0:
+		if n % (k * (2 if L.thin_at(b) else 1)) == 0:  # (a generated level's thin parts: half as often)
 			var beats := [b]
 			if FLIP_CLIMAX_HALF != 0 and L.climax.any(func(c): return b >= c[0] - 0.02 and b < c[1]):
 				beats.append(b + 2.0 * L.beat)

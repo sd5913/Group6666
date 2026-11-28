@@ -97,8 +97,13 @@ func build() -> void:
 	var tops: Array = [FAR_TOP_0, FAR_TOP_1, FAR_TOP_2].map(func(s): return Tuning.list(s).map(func(v): return float(v)))
 	_hazes = Tuning.list(FAR_HAZE).map(func(v): return float(v))
 	var heights := []  # each row's [lowest, middle, highest] top (as seen at the run's depth)
-	if lv == 5:
-		for s in data.sections:
+	# a generated level (data.custom): the final level's rows stand around its own sections (none of the Theme's parts
+	# in them: the training levels' layout), and its own loudness (far_loud, every data.dt) is the nearest row
+	var custom: bool = L.data.get("custom", false)
+	var own: Array = L.data.get("far_loud", []) if custom else []
+	var parts: Array = L.data.get("sections", []) if custom else data.sections
+	if lv == 5 and (not custom or parts.any(func(s): return TRAINS.has(s.get("id", "")))):
+		for s in parts:
 			if TRAINS.has(s.id):
 				heights.append(_build_row(data, _song(data, TRAINS[s.id]), _colour(TRAINS[s.id]), 1, tops[1], y_ref,
 					[s.t, s.end_t]))
@@ -107,6 +112,8 @@ func build() -> void:
 		for s in data.sections:
 			if s.id == L.data.section:
 				jam = jam.slice(int(s.t / data.dt), int(s.end_t / data.dt))
+		if not own.is_empty():
+			jam = own
 		heights.append(_build_row(data, jam, _colour(5), 0, tops[0], y_ref, []))
 		var prev := lv - 1 if lv > 1 else 4
 		var next := lv + 1 if lv < 4 else 1

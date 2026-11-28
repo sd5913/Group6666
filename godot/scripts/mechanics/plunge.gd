@@ -41,13 +41,19 @@ func plan_contacts() -> void:
 		L.key_contacts.append(p.t)
 
 
-## Both ledges keep still: the fall is timed to their heights.
+## Both ledges keep still: the fall is timed to their heights. The lower one stands exactly the step's height under
+## the run-up: a pillar takes the ground's height at its contact from samples 1/120 s apart, and a drop between two of
+## them (a song off 120 BPM puts its notes anywhere) would leave the ledge part of the way up, under the falling player.
 func carve() -> void:
 	for p in plunges:
-		for t in [p.edge - 0.01, p.t + 0.01]:
-			var seg: Dictionary = L.seg_at(t)
+		var up: Dictionary = L.seg_at(p.edge - 0.01)
+		var down: Dictionary = L.seg_at(p.t + 0.01)
+		for seg in [up, down]:
 			if not seg.is_empty():
 				seg.still = true
+		if not up.is_empty() and not down.is_empty() and not is_same(up, down):
+			down.base = up.top - p.h
+			down.top = down.base
 
 
 ## The perfect path: off the edge at rest, falling onto the lower terrace on the note.

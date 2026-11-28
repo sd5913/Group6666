@@ -9,6 +9,7 @@ const MenuProgress := preload("res://scripts/core/menu_progress.gd")
 const Results := preload("res://scripts/core/results.gd")
 const RunState := preload("res://scripts/core/run_state.gd")
 const Iris := preload("res://scripts/view/iris.gd")
+const CustomLevel := preload("res://scripts/core/custom_level.gd")
 const ART_SIZE := Vector2(1280.0, 720.0)
 const PLAYER_HIT := Rect2(285.0, 365.0, 179.0, 80.0)
 const RECORD_FOCUS := Vector2(375.0, 408.0)
@@ -210,6 +211,9 @@ func _enter_records() -> void:
 
 
 func _launch_level() -> void:
+	if CustomLevel.take():  # the blank record: the generated level, the run's own record still up next afterwards
+		CustomLevel.enter(get_tree())
+		return
 	var level: int = MenuProgress.next_level
 	if level == 1:
 		Results.reset()

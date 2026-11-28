@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#181011">
   <title>Slime Pub</title>
   <link rel="icon" href="index.icon.png">
-  <link rel="stylesheet" href="tavern.css?v=record-art">
+  <link rel="stylesheet" href="tavern.css?v=blank-record-2">
   <script src="slime-pub-cover.js?v=1" defer></script>
   <script src="record-cover.js?v=1" defer></script>
-  <script src="tavern-ui.js?v=record-art" defer></script>
+  <script src="tavern-ui.js?v=blank-record-2" defer></script>
 </head>
 <body>
-  <iframe id="game" class="game" src="midi-runner.html?v=slime-pub-spawn-iris" title="Slime Pub game" inert aria-hidden="true"></iframe>
+  <iframe id="game" class="game" src="midi-runner.html?v=blank-record-2" title="Slime Pub game" inert aria-hidden="true"></iframe>
   <main id="home" class="home">
     <div class="home-stage">
       <canvas id="home-art" width="480" height="270" aria-hidden="true"></canvas>
@@ -50,6 +50,17 @@
         <span class="play-label">▶ Play record</span>
       </span>
     </button>
+    <button id="blank-record" class="record-option blank-record" type="button">
+      <span class="album-art" aria-hidden="true"><span class="album-vinyl"></span><span class="album-sleeve blank-sleeve">♪</span></span>
+      <span class="record-copy">
+        <strong id="blank-title">A blank record</strong>
+        <span id="blank-note">Bring any song. The tavern turns it into a level.</span>
+        <span id="blank-label" class="play-label">▶ Choose a song</span>
+        <span id="blank-progress" class="blank-progress" hidden><span></span></span>
+      </span>
+    </button>
+    <button id="blank-change" class="blank-change" type="button" hidden>Choose another song</button>
+    <input id="blank-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac" hidden>
     <p id="launch-error" class="launch-error" role="alert" hidden></p>
   </dialog>
   <noscript><p class="noscript">Enable JavaScript to play Slime Pub.</p></noscript>

@@ -16,6 +16,7 @@ const Spans := preload("res://scripts/core/spans.gd")
 var DRUM_PRESS := false        # drums throw only when jump is pressed on the kick (false: by themselves)
 var DRUM_CUES := 0             # 1: a drum's (optional) press counts as an input (the tools press it, gaps count it)
 var DRUM_KICKS := "1a,1b,1c"   # which kicks become drums, most important first (they win when kicks crowd)
+var DRUM_TRACK := ""           # a MIDI track whose notes are the drums instead of DRUM_KICKS (a generated level)
 var DRUM_MIN_GAP := 0.0        # beats between two drums at least (closer kicks are skipped)
 var DRUM_TEACH := "B,A,C"      # modes taught one per phrase, in this order
 var DRUM_MIX := "B,A,C"        # then cycled bar by bar
@@ -196,6 +197,11 @@ func _drum_mode(tk: float, first_phrase: int, last: bool) -> String:
 ## DRUM_MIN_GAP beats from every drum already kept (so crowded syncopations thin out around the strong beats).
 func _pick_kicks() -> Array:
 	var picked := []
+	if DRUM_TRACK != "":  # (a generated level: a drum on every note of its own track, as far apart as DRUM_MIN_GAP)
+		for n in L.song.notes(DRUM_TRACK):
+			if picked.all(func(k): return absf(k.t - n[0]) >= DRUM_MIN_GAP * L.beat - 0.01):
+				picked.append({"t": n[0], "branch": "1a"})
+		return picked
 	for b in Tuning.list(DRUM_KICKS):
 		for e in L.evs(b):
 			if picked.all(func(k): return absf(k.t - e.t) >= DRUM_MIN_GAP * L.beat - 0.01):

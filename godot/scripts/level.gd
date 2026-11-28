@@ -44,6 +44,7 @@ const LevelInfo := preload("res://scripts/core/level_info.gd")
 const PixelPost := preload("res://scripts/view/pixel_post.gd")
 const CueText := preload("res://scripts/view/cue_text.gd")
 const Tutorial := preload("res://scripts/tutorial.gd")
+const CustomLevel := preload("res://scripts/core/custom_level.gd")
 const MECHANIC_SCRIPTS := {
 	"drums": preload("res://scripts/mechanics/drums.gd"),
 	"jaws": preload("res://scripts/mechanics/jaws.gd"),
@@ -174,6 +175,8 @@ var tut_end := -INF             # the tutorial's platform starts here: everythin
 var _title_due := false         # entered afresh: SPACE on the ready screen brings the title card first
 var _title_card: Control
 var _end_left := 0.0            # the final level won in the game itself: how long until the end screen
+var _first_press := {}          # a generated level: each mechanic with a hint -> its first press (its hint comes back then)
+var _hinted := {}               # ...and those whose hint has come back
 var t_start := 0.0
 var t_end := 0.0
 var key_pts: Array = []         # [[t, h]] piano-key height profile, linear between points
@@ -217,6 +220,8 @@ var tune                        # 调整模式 (T) (with dev_on only)
 var cue_text: CueText           # 按键提示
 var sfx: Sfx
 var audio: AudioStreamPlayer
+var _warp_song := PackedFloat64Array()   # a generated level's song time -> level time table (level_of_song)
+var _warp_level := PackedFloat64Array()
 var mats := {}
 var player_tuning := {}         # "player.X" rows of tuning.csv, applied once the player exists
 var streak := 0                 # the score for now: mechanics passed in a row
@@ -248,10 +253,17 @@ func _ready() -> void:
 	Engine.max_physics_steps_per_frame = 12
 	get_tree().physics_interpolation = true  # everything moves at 120 Hz; the screen shows it smoothly at any refresh rate
 	_setup_input()
+	if level_path == CustomLevel.MARK:  # (scenes/level_custom.tscn: a generated level, wherever it was written)
+		level_path = CustomLevel.level_path()
 	data = JSON.parse_string(FileAccess.get_file_as_string(level_path))
+	if data.get("custom", false):  # a generated level: its song sits next to its JSON, whatever path the JSON names
+		data.audio = level_path.get_base_dir().path_join(str(data.get("audio", "song.wav")).get_file())
 	uses_cave_art = int(data.level) >= 2 and int(data.level) <= 5
 	_build_band_frames()
 	song.load_for(level_path)
+	for p in data.get("warp", []):
+		_warp_song.append(float(p[0]))
+		_warp_level.append(float(p[1]))
 	beat = data.beat_sec
 	Draw.forget()
 	_setup_parts()
@@ -316,7 +328,7 @@ func _ready() -> void:
 		return
 	RunState.intro_due = false
 	say("Level %d - %s - %s\n%s\n\nPress SPACE to start" % [data.level, data.letter, data.song,
-		"Final level" if data.get("final", false) else "Training: Theme %s" % data.section])
+		"Custom song" if data.get("custom", false) else ("Final level" if data.get("final", false) else "Training: Theme %s" % data.section)])
 
 
 func _show_intro_panel() -> void:
@@ -464,6 +476,8 @@ func _safe_before(t: float) -> float:
 ## mechanics there are). A key that no part of any level knows gets a warning.
 func _setup_parts() -> void:
 	var rows := Tuning.read(int(data.level))
+	if data.has("tuning"):
+		rows = _tuning_overrides(rows, data.tuning)
 	for r in rows:
 		Tuning.apply(self, r[0], r[1])
 	for id in Tuning.list(MECHANICS):
@@ -506,6 +520,26 @@ func _setup_parts() -> void:
 			push_warning("tuning.csv: no setting called %s" % key)
 	if OS.has_feature("web"):  # (what's measured on Windows is Windows's: the song clock already takes off what the browser reports)
 		AUDIO_OFFSET = 0.0
+
+
+## The level JSON's own "tuning" ({KEY: text}) over the column's rows: "" drops the row (the script's own value then),
+## anything else replaces it (or is added after the rest, in the JSON's order).
+func _tuning_overrides(rows: Array, over: Dictionary) -> Array:
+	var out := []
+	var seen := {}
+	for r in rows:
+		if not over.has(r[0]):
+			out.append(r)
+			continue
+		seen[r[0]] = true
+		var v := str(over[r[0]]).strip_edges()
+		if v != "":
+			out.append([r[0], v])
+	for k in over:
+		var v := str(over[k]).strip_edges()
+		if not seen.has(k) and v != "":
+			out.append([str(k), v])
+	return out
 
 
 ## The mechanic of that name in this level (null if it doesn't have one).
@@ -572,6 +606,13 @@ func _go_to_level(n: int) -> void:
 
 ## On from the win screen: through the iris in the game itself (tools load levels themselves, and go straight on).
 func _next_level() -> void:
+	if data.get("custom", false):  # a generated level has no next one: back to the tavern, the same record up next
+		RunState.clear()
+		if get_tree().current_scene == self:
+			Iris.start(get_tree(), "res://scenes/tavern.tscn", iris_spot)
+		else:
+			get_tree().reload_current_scene()
+		return
 	var n := int(data.level) + 1
 	var path := "res://scenes/level_%d.tscn" % n
 	if get_tree().current_scene == self and ResourceLoader.exists(path):
@@ -1350,13 +1391,46 @@ func _song_time() -> float:
 	return audio.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
 
 
+## A generated level's clock: its JSON's "warp" ([[song t, level t]]) takes the song's own time (whose tempo may drift)
+## to the level's (where the beat is constant, as everything in the level is placed). No table: the same time.
+func level_of_song(t: float) -> float:
+	return _warp(_warp_song, _warp_level, t)
+
+
+func song_of_level(t: float) -> float:
+	return _warp(_warp_level, _warp_song, t)
+
+
+## In a generated level's thin parts (its "sky" cool: the kick and bass out) the mechanics ask for less. Never in the
+## game's own levels.
+func thin_at(t: float) -> bool:
+	var warm := true
+	for p in data.get("sky", []):
+		if t < float(p[0]) - 0.001:
+			break
+		warm = bool(p[1])
+	return not warm
+
+
+static func _warp(xs: PackedFloat64Array, ys: PackedFloat64Array, x: float) -> float:
+	var n := xs.size()
+	if n < 2:
+		return x
+	if x <= xs[0]:
+		return x + ys[0] - xs[0]
+	if x >= xs[n - 1]:
+		return x + ys[n - 1] - xs[n - 1]
+	var i := clampi(xs.bsearch(x, true) - 1, 0, n - 2)
+	return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / maxf(1e-9, xs[i + 1] - xs[i])
+
+
 func _physics_process(delta: float) -> void:
 	if autoplay and Dev.on():
 		Results.mark_auto()
 	if state == "play":
 		var target := now + delta
 		if audio.playing and DisplayServer.get_name() != "headless":
-			target = _song_time() - AUDIO_OFFSET
+			target = level_of_song(_song_time()) - AUDIO_OFFSET
 		_advance_song(target, delta)
 		cam_rig.update(delta)
 		return
@@ -1367,7 +1441,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			now += delta
 		if now >= countdown_to - AUDIO_OFFSET:  # the song starts that much early, so it is heard on the beat
-			audio.play(maxf(0.0, now + AUDIO_OFFSET))
+			audio.play(maxf(0.0, song_of_level(now + AUDIO_OFFSET)))
 			state = "play"
 			say("")
 	elif state == "tutorial":
@@ -1457,6 +1531,8 @@ func _process(delta: float) -> void:
 		hud.set_hints([])
 	elif not MECHANIC_SECTIONS.is_empty() and not hud.hints_gone():
 		hud.set_hints(_tips())
+	elif data.get("custom", false) and state == "play":
+		_first_hints()
 
 
 ## The input hints: every mechanic's; in the final level only those of the section being played, or for the last 2 s
@@ -1478,6 +1554,26 @@ func _tips() -> Array:
 					tips.append(tip)
 	tips.append("R:\u00a0restart")  # (the developer's keys are never listed here)
 	return tips
+
+
+## A generated level has no tutorial: each mechanic's hint comes back FIRST_HINT_LEAD s before its first press (not
+## for one already behind the player when it spawned).
+const FIRST_HINT_LEAD := 2.0
+
+
+func _first_hints() -> void:
+	if _first_press.is_empty():
+		for m in mechanics:
+			var ins: Array = m.inputs()
+			if not ins.is_empty() and not m.tips().is_empty():
+				_first_press[m] = ins.min()
+				if ins.min() < now + FIRST_HINT_LEAD:
+					_hinted[m] = true
+		_first_press[self] = INF  # (planned: don't look again)
+	for m in _first_press:
+		if m != self and not _hinted.has(m) and now >= _first_press[m] - FIRST_HINT_LEAD:
+			_hinted[m] = true
+			hud.show_hints_again(m.tips() + ["R:\u00a0restart"])
 
 
 ## Where the camera should look instead of at the player (a mechanic may want both its rows in view): {} or {y}.
@@ -1641,14 +1737,17 @@ func _win() -> void:
 	var stars = mechanic("stars")
 	var total: int = stars.stars.size() if stars != null else 0
 	print("WIN best_streak=%d perfect=%d good=%d stars=%d/%d" % [best_streak, stats.perfect, stats.good, stats.stars, total])
-	Results.record(int(data.level), stats.stars, total, best_streak)
-	var has_next := ResourceLoader.exists("res://scenes/level_%d.tscn" % (int(data.level) + 1))
-	var to_end: bool = data.get("final", false) and get_tree().current_scene == self  # (tools load levels themselves)
+	var custom: bool = data.get("custom", false)  # (a generated level: back to the tavern or again; the run's results untouched)
+	if not custom:
+		Results.record(int(data.level), stats.stars, total, best_streak)
+	var has_next := not custom and ResourceLoader.exists("res://scenes/level_%d.tscn" % (int(data.level) + 1))
+	var to_end: bool = not custom and data.get("final", false) and get_tree().current_scene == self  # (tools load levels themselves)
 	if to_end:
 		MenuProgress.advance_from(int(data.level))
 	say("Clear!\nBest streak x%d\nPerfect %d   Good %d   Stars %d/%d\n\n%s" % [
 		best_streak, stats.perfect, stats.good, stats.stars, total,
-		"" if to_end else ("SPACE: tavern, then next level   R: play again" if has_next else "SPACE or R: play again")])
+		"SPACE: tavern   R: play again" if custom else
+		("" if to_end else ("SPACE: tavern, then next level   R: play again" if has_next else "SPACE or R: play again"))])
 	if to_end:
 		_end_left = maxf(0.001, END_AFTER_WIN)
 

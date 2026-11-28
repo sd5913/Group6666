@@ -4,3 +4,6 @@
 
 # Local reference transcriptions that the game and build do not use.
 /godot/assets/music/midi/
+
+# The analyzer tests' generated levels and their copy of the game.
+/analyzer/test/out/

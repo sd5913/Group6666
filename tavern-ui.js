@@ -131,7 +131,8 @@
   turntable.addEventListener('click', showRecords);
   close.addEventListener('click', () => picker.close());
 
-  play.addEventListener('click', () => {
+  // The needle drop: on the next level's record, or (record 'custom') on the blank one, the song the game was sent last.
+  function launch(record) {
     if (!gameReady || typeof game.contentWindow.openTavernRecords !== 'function') {
       error.textContent = 'The record player is still loading.';
       error.hidden = false;
@@ -140,7 +141,8 @@
     play.disabled = true;
     picker.close();
     try {
-      game.contentWindow.openTavernRecords();
+      if (record) game.contentWindow.openTavernRecords(record);
+      else game.contentWindow.openTavernRecords();
       hasLaunched = true;
       tavern.hidden = true;
       document.body.classList.add('playing');
@@ -158,6 +160,119 @@
     } finally {
       play.disabled = false;
     }
+  }
+  play.addEventListener('click', () => launch());
+
+  // ---- the blank record: the player's own song, made into a level right here (analyzer/worker.js, nothing uploaded)
+  const blank = $('blank-record');
+  const blankFile = $('blank-file');
+  const blankChange = $('blank-change');
+  const blankTitle = $('blank-title');
+  const blankNote = $('blank-note');
+  const blankLabel = $('blank-label');
+  const blankBar = $('blank-progress');
+  const STAGES = {
+    decode: 'Listening', resample: 'Listening', spectrum: 'Listening', separate: 'Finding the drums',
+    tempo: 'Finding the beat', harmony: 'Finding the bars', drums: 'Finding the drums', notes: 'Finding the melody',
+    chords: 'Finding the chords', structure: 'Finding the parts', events: 'Placing the level', write: 'Placing the level',
+    done: 'Placing the level', wav: 'Pressing the record',
+  };
+  let blankState = 'empty';   // 'empty' | 'busy' | 'sending' | 'ready' (the game holds the song)
+  let blankSong = '';
+  let worker = null;
+
+  function blankShow(note, label, frac = null) {
+    blankNote.textContent = note;
+    blankLabel.textContent = label;
+    blankBar.hidden = frac === null;
+    if (frac !== null) blankBar.firstElementChild.style.width = `${Math.round(100 * Math.max(0, Math.min(1, frac)))}%`;
+    blank.setAttribute('aria-busy', blankState === 'busy' || blankState === 'sending' ? 'true' : 'false');
+    blank.classList.toggle('has-song', blankState === 'ready');
+    blankTitle.textContent = blankSong || 'A blank record';
+    blankChange.hidden = blankState !== 'ready';
+  }
+
+  function blankReset(note = 'Bring any song. The tavern turns it into a level.') {
+    blankState = 'empty';
+    blankSong = '';
+    blankShow(note, '▶ Choose a song');
+  }
+
+  function blankFail(message) {
+    blankReset('That song did not work. Try another one (mp3, wav, ogg).');
+    error.textContent = message;
+    error.hidden = false;
+  }
+
+  async function decodeSong(file) {
+    const bytes = await file.arrayBuffer();
+    const ctx = new OfflineAudioContext(2, 1, 44100);   // decodeAudioData resamples to the context's rate
+    const audio = await ctx.decodeAudioData(bytes);
+    const channels = [];
+    for (let c = 0; c < Math.min(2, audio.numberOfChannels); c++) channels.push(new Float32Array(audio.getChannelData(c)));
+    return channels;
+  }
+
+  async function makeLevel(file) {
+    if (blankState === 'busy' || blankState === 'sending') return;
+    error.hidden = true;
+    blankState = 'busy';
+    blankSong = file.name.replace(/\.[^.]+$/, '');
+    blankShow('Listening…', 'One moment', 0.02);
+    let channels;
+    try {
+      channels = await decodeSong(file);
+      if (!channels.length || channels[0].length < 44100 * 20) throw new Error('shorter than 20 seconds');
+    } catch (cause) {
+      console.error(cause);
+      blankFail(`The browser could not read "${file.name}" (${cause.message || cause}).`);
+      return;
+    }
+    if (!worker) {
+      worker = new Worker('analyzer/worker.js?v=3', { type: 'module' });
+      worker.onerror = event => { worker = null; blankFail('The song could not be analyzed: ' + (event.message || 'worker error')); };
+    }
+    worker.onmessage = event => {
+      const m = event.data;
+      if (m.type === 'progress') {
+        blankShow((STAGES[m.stage] || 'Listening') + '…', 'One moment', 0.05 + 0.9 * m.f);
+      } else if (m.type === 'error') {
+        console.error(m.message);
+        blankFail('The song could not be analyzed: ' + m.message.split('\n')[0]);
+      } else if (m.type === 'done') {
+        if (!gameReady) { blankFail('The record player is still loading. Try again in a moment.'); return; }
+        blankState = 'sending';
+        blankShow('Pressing the record…', 'One moment', 1);
+        game.contentWindow.mrCustomLevel = { json: m.json, midi: m.midi, rms: m.rms, wav: m.wav };
+      }
+    };
+    worker.postMessage({ type: 'analyze', channels, sampleRate: 44100, opts: { title: blankSong, audioPath: 'song.wav' } },
+      channels.map(c => c.buffer));
+  }
+
+  // From the game (godot/scripts/custom_inbox.gd): the song is in, or it was refused.
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || event.source !== game.contentWindow) return;
+    if (event.data?.type === 'mr-level-ready' && blankState === 'sending') {
+      blankState = 'ready';
+      blankShow('Your song, ready to play.', '▶ Play record');
+      if (picker.open) launch('custom');
+    } else if (event.data?.type === 'mr-error' && blankState === 'sending') {
+      blankFail('The game could not take that song: ' + event.data.message);
+    } else if (event.data?.type === 'game-error' || event.data?.type === 'webgl-lost') {
+      if (blankState !== 'empty') blankReset();   // (a reloaded game has lost the song)
+    }
+  });
+
+  blank.addEventListener('click', () => {
+    if (blankState === 'ready') launch('custom');
+    else if (blankState === 'empty') blankFile.click();
+  });
+  blankChange.addEventListener('click', () => blankFile.click());
+  blankFile.addEventListener('change', () => {
+    const file = blankFile.files[0];
+    blankFile.value = '';
+    if (file) makeLevel(file);
   });
 
   if (location.protocol === 'file:') {

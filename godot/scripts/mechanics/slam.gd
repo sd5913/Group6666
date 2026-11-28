@@ -21,6 +21,7 @@ const VoxelDebris := preload("res://scripts/view/voxel_debris.gd")
 
 var SLAM_FROM_PHRASE := 1      # the first phrase with slams,
 var SLAM_FROM_T := 0.0         # and no slam on a kick before this (seconds)
+var SLAM_TRACK := ""           # a MIDI track whose every note is a slam instead (no phrase or downbeat rule: a generated level)
 var SLAM_SKIP_PHRASES := "2"   # and phrases without them
 var SLAM_EVERY := 2            # from SLAM_MIX_FROM_PHRASE on, a slam every this many bars (the bars between are
 var SLAM_MIX_FROM_PHRASE := 3  # left free); before that, while the slam is being taught, every bar
@@ -61,6 +62,11 @@ func plan_air() -> void:
 			_place([st.t, 0.0, 0.0, L.song.nearest("kick", st.t)[3]], maxf(st.from - st.to, SLAM_DROP_MIN))
 			if st.has("drop_t"):  # (the run-up's drop down to a dip in the tune: nothing else stands there)
 				L.busy_spans.append([st.drop_t - 0.15, st.a])
+		return
+	if SLAM_TRACK != "":
+		for k in L.song.notes(SLAM_TRACK):
+			if k[0] >= SLAM_FROM_T - 0.001:
+				_add(k)
 		return
 	var skip := Tuning.list(SLAM_SKIP_PHRASES).map(func(s): return int(s))
 	var bar: float = L.data.bar_sec

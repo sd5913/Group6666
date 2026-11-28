@@ -23,8 +23,11 @@ var GLIDE_MIN_NOTE := 0.7      # lead notes at least this long (seconds) become 
 var GLIDE_SHORT_NOTE := 0.45   # and, where there is still room once everything is planned, notes this long
 var GLIDE_FILL_TRACKS := "lead"  # ...from these tracks
 var GLIDE_MIN_BEATS := 1.0     # no ribbon is shorter than this many beats
+var GLIDE_TRACK := "lead"      # the MIDI track whose long notes are the ribbons (a generated level: its own track)
 var GLIDE_RUNUP := 0.4         # flat ground before the take-off (seconds)
 var GLIDE_CHAIN := 0.7         # notes closer than this (seconds between one's end and the next's start) share a ribbon
+var GLIDE_MAX_BEATS := 0.0     # a ribbon at most this many beats long: a chain that would run longer starts a new one (0: no
+							   # limit). It sinks all along: a long one lands far below the ground after it
 var GLIDE_FROM_PHRASE := 2     # the first phrase that has ribbons (the first teaches the walls on their own)
 var GLIDE_LIFT := 3.0          # how far above the take-off the player rides the ribbon's start (metres)
 var GLIDE_V := 12.0            # how fast the jump onto it takes off (m/s)
@@ -71,13 +74,13 @@ func teach(at: Array, _kind := "") -> void:
 
 ## The melody's long notes first, before the other mechanics take the room.
 func plan_air() -> void:
-	_plan_notes("lead", GLIDE_MIN_NOTE, INF)
+	_plan_notes(GLIDE_TRACK, GLIDE_MIN_NOTE, INF)
 
 
 ## Shorter notes fill the quiet stretches still left.
 func plan_fill() -> void:
 	for track in Tuning.list(GLIDE_FILL_TRACKS):
-		_plan_notes(track, GLIDE_SHORT_NOTE, GLIDE_MIN_NOTE if track == "lead" else INF)
+		_plan_notes(track, GLIDE_SHORT_NOTE, GLIDE_MIN_NOTE if track == GLIDE_TRACK else INF)
 	glides.sort_custom(func(a, b): return a.t0 < b.t0)
 
 
@@ -93,7 +96,8 @@ func _plan_notes(track: String, shortest: float, longest: float) -> void:
 	for n in notes:
 		if n[0] < maxf(first, 0.5) - 0.001 or n[0] + n[1] > L.data.dur - 1.0:
 			continue
-		if not group.is_empty() and n[0] - (group[-1][0] + group[-1][1]) < GLIDE_CHAIN:
+		if not group.is_empty() and n[0] - (group[-1][0] + group[-1][1]) < GLIDE_CHAIN \
+				and (GLIDE_MAX_BEATS <= 0.0 or n[0] + n[1] - group[0][0] <= GLIDE_MAX_BEATS * L.beat + 0.001):
 			group.append(n)
 			continue
 		_add(group, track)

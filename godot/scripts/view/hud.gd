@@ -178,6 +178,13 @@ func hints_gone() -> bool:
 
 
 ## The input hints (mechanic.tips, as they wrote them; none on the win and fail screens).
+## These hints, shown again as if the attempt had just begun (a generated level: a mechanic about to come for the first
+## time), then fading as usual.
+func show_hints_again(tips: Array) -> void:
+	set_hints(tips)
+	_hints_t = 0.0
+
+
 func set_hints(tips: Array) -> void:
 	var plain := "    ".join(tips)
 	if plain != _hints_plain:
@@ -209,7 +216,7 @@ func setup(tips: Array) -> void:
 	_title_fit = _fits[-1]
 	title.label_settings.outline_color = OUTLINE  # (readable over a pale sky, like the popup)
 	_title_short = "Level %d - %s - %s" % [d.level, d.letter, d.song]
-	_title_full = _title_short + (" (Final)" if d.get("final", false) else " (Training: Theme %s)" % d.section)
+	_title_full = _title_short + (" (Custom song)" if d.get("custom", false) else (" (Final)" if d.get("final", false) else " (Training: Theme %s)" % d.section))
 	title.text = _title_full
 	score = _label(22, 1, 2, HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_TOP)
 	_score_fit = _fits[-1]

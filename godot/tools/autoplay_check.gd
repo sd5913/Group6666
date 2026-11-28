@@ -1,9 +1,11 @@
 extends SceneTree
-## Headless playthrough of one level (--level=N). Modes (after `--`):
+## Headless playthrough of one level (--level=N, or --custom=<dir>: a generated level's four files). Modes (after `--`):
 ##   (none)      autoplay: every drum, air dash and jaw on the beat
 ##   --late      jump 0.15 s after every kick, air-dash 0.08 s late, dash right on the clap
 ##   --dashonly  never presses jump; only air-dashes (on the beat) — drums should throw by themselves
 ##   --noinput   presses nothing
+
+const CustomLevel := preload("res://scripts/core/custom_level.gd")
 
 var level: Node
 var _quit_in := -1            # frames left before quitting (see _finish)
@@ -30,7 +32,16 @@ func _initialize() -> void:
 			trace_to = float(a.substr(8).split(",")[1])
 			if a.substr(8).split(",").size() > 2:
 				trace_dt = float(a.substr(8).split(",")[2])
-	level = load("res://scenes/level_%d.tscn" % lv).instantiate()
+	var custom := CustomLevel.arg_dir()  # --custom=<dir>: that folder's generated level instead of --level=N
+	if custom != "":
+		var err := CustomLevel.copy_from(custom)
+		if err != "":
+			print("RESULT custom level: %s" % err)
+			quit(1)
+			return
+		level = load(CustomLevel.SCENE).instantiate()
+	else:
+		level = load("res://scenes/level_%d.tscn" % lv).instantiate()
 	root.add_child(level)
 
 
@@ -61,7 +72,7 @@ func _physics_process(delta: float) -> bool:
 			quit()
 		return false
 	clock += delta
-	if clock > 120.0:  # something is broken (script errors every step): give up
+	if clock > maxf(120.0, float(level.data.get("dur", 0.0)) + 60.0):  # something is broken (script errors every step): give up
 		print("RESULT stuck")
 		quit()
 		return true

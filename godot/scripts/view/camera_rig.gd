@@ -30,9 +30,13 @@ var palette: Array = []         # [[t, tonic]]
 
 
 func setup(with_cave_art := false) -> void:
-	for e in L.data.events:
-		if e.branch == "5b" or e.branch == "5c":
-			palette.append([e.t, e.branch == "5b"])
+	if L.data.has("sky"):  # a generated level: warm while the kick and bass play, cool where they drop out
+		for p in L.data.sky:
+			palette.append([float(p[0]), bool(p[1])])
+	else:
+		for e in L.data.events:
+			if e.branch == "5b" or e.branch == "5c":
+				palette.append([e.t, e.branch == "5b"])
 	palette.sort_custom(func(a, b): return a[0] < b[0])
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
