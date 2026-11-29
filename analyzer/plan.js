@@ -30,6 +30,8 @@ export const PLAN = {
   floor: 0.3,              // weaker onsets don't count (0..1)
   longSteps: 6,            // a melody note this many 16ths or longer is a glide
   teachBars: 2,            // a mechanic's first bars, with 1 press each
+  jawAccent: 0.75,         // a strong detected clap or snare can become a closing pillar in a full bar
+  jawSpacingBars: 2,       // extra jaws stay at least this far from another jaw bar
 };
 
 const LAYERS = ['low', 'back', 'mel'];
@@ -62,10 +64,10 @@ export function barLayers(drums, lead, bass, bars) {
     if (!m.has(s) || m.get(s).v < val.v) m.set(s, val);
   };
   const kickR = new Set(drums.kick.map((h) => h.r));
-  for (const h of drums.kick) put('low', h.r, { v: h.v });
-  for (const q of bass) if (!kickR.has(q.r) && !kickR.has(q.r - 1) && !kickR.has(q.r + 1)) put('low', q.r, { v: 0.4 });
-  for (const h of drums.clap) put('back', h.r, { v: h.v });
-  for (const q of lead) put('mel', q.r, { v: Math.min(1, 0.5 + 0.06 * q.len), len: q.len, midi: q.midi });
+  for (const h of drums.kick) put('low', h.r, { v: h.v, dev: h.dev });
+  for (const q of bass) if (!kickR.has(q.r) && !kickR.has(q.r - 1) && !kickR.has(q.r + 1)) put('low', q.r, { v: 0.4, dev: q.dev });
+  for (const h of drums.clap) put('back', h.r, { v: h.v, dev: h.dev });
+  for (const q of lead) put('mel', q.r, { v: Math.min(1, 0.5 + 0.06 * q.len), len: q.len, midi: q.midi, dev: q.dev });
   return out;
 }
 
@@ -270,8 +272,66 @@ export function planLevel({ drums, lead, bass, bars, tier, phraseStarts, beat, s
     banOf(res.hit.k).add(res.hit.id);
   }
   if (res.hit) res = layOut(false);   // (not settled: the rest just left out where they collide)
-  const { placed, firstBars } = res;
+  // A repeated bar proposes a pattern, but only a note actually heard in this bar
+  // can trigger it. Repeat the clearance check after applying its measured timing.
+  const placed = [];
+  const localPick = (bar, layer, s, mech) => {
+    const note = lay[bar][layer].get(s);
+    if (!note || (mech === 'glide' && note.len < PLAN.longSteps)) return null;
+    const t = tOf(bar * 16 + s) + (note.dev || 0);
+    const len = mech === 'glide' ? note.len * step : 0;
+    const bounds = span(mech, t, len);
+    if (t < 1 || bounds.b > dur - 1) return null;
+    return { mech, t, ...bounds, len, midi: note.midi ?? 60, v: note.v, s, bar, group: of[bar], layer };
+  };
+  const putLocal = (bar, layer, s, mech) => {
+    const pick = localPick(bar, layer, s, mech);
+    if (!pick || blocker(mech, pick.t, pick.len, placed)) return false;
+    placed.push(pick);
+    return true;
+  };
+  for (const q of res.placed) putLocal(q.bar, q.layer, q.s, q.mech);
+  // Add at most one local accent in a full bar. Prefer a layer not already played
+  // here, so a drum fill can answer a melody, or a snare can answer a bass hit.
+  for (let b = 0; b < bars; b++) {
+    const t = tierOf(b);
+    if (t === 0) continue;
+    const used = new Set(placed.filter(p => p.bar === b).map(p => p.layer));
+    const accents = [];
+    for (const layer of LAYERS) {
+      if (used.has(layer)) continue;
+      for (const [s, note] of lay[b][layer]) {
+        if (note.v >= 0.75) accents.push({ layer, s, note });
+      }
+    }
+    accents.sort((a, b) => b.note.v - a.note.v || a.s - b.s);
+    for (const { layer, s, note } of accents) {
+      const mech = layer === 'back' && t === 2 ? 'jaws' : mechOf(layer, note, t);
+      if (putLocal(b, layer, s, mech)) break;
+    }
+  }
+  // Give closing pillars a share of backbeats in full sections. A wall on the
+  // same clap can become a jaw while keeping the player's Shift timing.
+  for (let b = 0; b < bars; b++) {
+    if (tierOf(b) === 0 || placed.some(p => p.mech === 'jaws' && Math.abs(p.bar - b) < PLAN.jawSpacingBars)) continue;
+    const accents = [...lay[b].back].filter(([, note]) => note.v >= PLAN.jawAccent)
+      .sort((a, b) => b[1].v - a[1].v || a[0] - b[0]);
+    const hasWall = placed.some(p => p.bar === b && p.mech === 'walls');
+    for (const [s] of accents) {
+      const wallIndex = placed.findIndex(p => p.bar === b && p.s === s && p.mech === 'walls');
+      if (wallIndex === -1 && hasWall) continue;
+      const pick = localPick(b, 'back', s, 'jaws');
+      if (!pick) continue;
+      const remaining = wallIndex === -1 ? placed : placed.filter((_, i) => i !== wallIndex);
+      if (blocker(pick.mech, pick.t, pick.len, remaining)) continue;
+      if (wallIndex === -1) placed.push(pick);
+      else placed[wallIndex] = pick;
+      break;
+    }
+  }
   placed.sort((x, y) => x.t - y.t);
+  const firstBars = {};
+  for (const p of placed) firstBars[p.mech] ??= p.bar;
 
   // the tracks: a stairs' notes run on to the next one of its string when nothing else comes between (the game splits
   // a string at a beat's rest; a string of one is a hop over a gap, STEP_MIN_JUMPS 1)

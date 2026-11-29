@@ -21,6 +21,7 @@
   let gameReady = false;
   let hasEntered = false;
   let hasLaunched = false;
+  const heardStories = new Set();
   let storyStep = 0;
   let nextLevel = 1;
   const previewAfterLevel = Number(new URLSearchParams(location.search).get('previewAfterLevel'));
@@ -31,17 +32,44 @@
     'Where will this one take us?'
   ];
 
-  function showTavern(returning = false) {
+  const levelStories = [
+    [
+      "I used to think my little jumps couldn't help anyone.",
+      'Then a friend got stranded in the Jelly Grotto, and I was the only one who could reach them.',
+    ],
+    [
+      'I found my friend’s scarf in the grotto. The stream must have carried it into the flooded cave.',
+      'The water was too dark to see through. Then I noticed the ripples: they kept breaking against the same stones.',
+    ],
+    [
+      'The stream led me to a wall of purple crystals. From the other side, I heard our old knock. Two quick taps, then one slow one.',
+      'Every crystal echoed it back. I waited for the echoes to fade, then followed the one that knew when to stop.',
+    ],
+    [
+      'Their tracks stopped at the ice. I thought I’d lost them again until I saw a little wave in the reflection above me.',
+      'I waved back and nearly slipped. We both laughed. It was the first time I’d heard them laugh since they went missing.',
+    ],
+    [
+      'They’re just past the ember caves. I can see them by the glow, tapping our tune on a warm stone.',
+      'I know the tune now. When we get back, I’ll ask the keeper to play it for both of us.',
+    ],
+  ];
+
+  function showTavern() {
     document.body.classList.remove('playing', 'prologue-active');
     game.inert = true;
     game.setAttribute('aria-hidden', 'true');
     home.hidden = true;
     prologue.hidden = true;
     tavern.hidden = false;
-    if (returning || storyStep >= 2) {
+    if (heardStories.has(nextLevel)) {
       conversation.hidden = true;
       turntable.disabled = false;
+      turntable.focus();
     } else {
+      storyStep = 0;
+      dialogue.textContent = levelStories[nextLevel - 1][storyStep];
+      next.textContent = 'Continue ▸';
       conversation.hidden = false;
       turntable.disabled = true;
       next.focus();
@@ -50,7 +78,7 @@
 
   function updateRecord(info) {
     const level = Number(info.nextLevel);
-    nextLevel = Number.isInteger(level) && level >= 1 && level <= 5 ? level : 1;
+    nextLevel = Number.isInteger(level) && level >= 1 && level <= levelStories.length ? level : 1;
     $('record-title').textContent = nextLevel === 1 ? 'The Jelly Grotto' : `Record ${nextLevel}`;
     $('record-level').textContent = `Level ${nextLevel}`;
     window.drawRecordCover?.(nextLevel);
@@ -63,12 +91,11 @@
       enter.disabled = false;
       status.textContent = '';
       updateRecord(event.data);
-      if (!hasEntered && Number.isInteger(previewAfterLevel) && previewAfterLevel >= 1 && previewAfterLevel <= 5) {
+      if (!hasEntered && Number.isInteger(previewAfterLevel) && previewAfterLevel >= 1 && previewAfterLevel <= levelStories.length) {
         hasEntered = true;
         hasLaunched = true;
-        storyStep = 2;
       }
-      if (hasEntered && hasLaunched) showTavern(true);
+      if (hasEntered && hasLaunched) showTavern();
     } else if (event.data?.type === 'game-error') {
       status.textContent = event.data.message || 'The game could not load.';
       error.textContent = status.textContent;
@@ -113,19 +140,22 @@
 
   function showRecords() {
     if (!gameReady || picker.open) return;
+    heardStories.add(nextLevel);
+    conversation.hidden = true;
     error.hidden = true;
     picker.showModal();
   }
 
   next.addEventListener('click', () => {
-    if (storyStep === 0) {
-      dialogue.textContent = 'Then a friend got stranded in the Jelly Grotto, and I was the only one who could reach them.';
+    const lines = levelStories[nextLevel - 1];
+    if (storyStep + 1 >= lines.length) {
+      showRecords();
+      return;
+    }
+    dialogue.textContent = lines[++storyStep];
+    if (storyStep + 1 === lines.length) {
       next.textContent = 'Choose a record ▸';
       turntable.disabled = false;
-      storyStep = 1;
-    } else {
-      storyStep = 2;
-      showRecords();
     }
   });
   turntable.addEventListener('click', showRecords);
@@ -153,7 +183,7 @@
       canvas?.focus();
     } catch (cause) {
       console.error(cause);
-      showTavern(true);
+      showTavern();
       error.textContent = 'The record could not start. Please try again.';
       error.hidden = false;
       picker.showModal();
@@ -171,6 +201,8 @@
   const blankNote = $('blank-note');
   const blankLabel = $('blank-label');
   const blankBar = $('blank-progress');
+  const blankPreview = $('blank-preview');
+  const levelPreview = window.createRecordPreview(picker, blankPreview);
   const STAGES = {
     decode: 'Listening', resample: 'Listening', spectrum: 'Listening', separate: 'Finding the drums',
     tempo: 'Finding the beat', harmony: 'Finding the bars', drums: 'Finding the drums', notes: 'Finding the melody',
@@ -190,9 +222,11 @@
     blank.classList.toggle('has-song', blankState === 'ready');
     blankTitle.textContent = blankSong || 'A blank record';
     blankChange.hidden = blankState !== 'ready';
+    blankPreview.hidden = blankState !== 'ready';
   }
 
   function blankReset(note = 'Bring any song. The tavern turns it into a level.') {
+    levelPreview.clear();
     blankState = 'empty';
     blankSong = '';
     blankShow(note, '▶ Choose a song');
@@ -216,6 +250,7 @@
   async function makeLevel(file) {
     if (blankState === 'busy' || blankState === 'sending') return;
     error.hidden = true;
+    levelPreview.clear();
     blankState = 'busy';
     blankSong = file.name.replace(/\.[^.]+$/, '');
     blankShow('Listening…', 'One moment', 0.02);
@@ -229,7 +264,7 @@
       return;
     }
     if (!worker) {
-      worker = new Worker('analyzer/worker.js?v=3', { type: 'module' });
+      worker = new Worker('analyzer/worker.js?v=5', { type: 'module' });
       worker.onerror = event => { worker = null; blankFail('The song could not be analyzed: ' + (event.message || 'worker error')); };
     }
     worker.onmessage = event => {
@@ -241,6 +276,13 @@
         blankFail('The song could not be analyzed: ' + m.message.split('\n')[0]);
       } else if (m.type === 'done') {
         if (!gameReady) { blankFail('The record player is still loading. Try again in a moment.'); return; }
+        try {
+          levelPreview.setChart(JSON.parse(m.json), JSON.parse(m.midi));
+        } catch (cause) {
+          console.error(cause);
+          blankFail('The generated chart could not be read.');
+          return;
+        }
         blankState = 'sending';
         blankShow('Pressing the record…', 'One moment', 1);
         game.contentWindow.mrCustomLevel = { json: m.json, midi: m.midi, rms: m.rms, wav: m.wav };
@@ -255,8 +297,8 @@
     if (event.origin !== location.origin || event.source !== game.contentWindow) return;
     if (event.data?.type === 'mr-level-ready' && blankState === 'sending') {
       blankState = 'ready';
-      blankShow('Your song, ready to play.', '▶ Play record');
-      if (picker.open) launch('custom');
+      blankShow('Your song is ready to preview or play.', '▶ Start game');
+      if (picker.open) blankPreview.focus();
     } else if (event.data?.type === 'mr-error' && blankState === 'sending') {
       blankFail('The game could not take that song: ' + event.data.message);
     } else if (event.data?.type === 'game-error' || event.data?.type === 'webgl-lost') {

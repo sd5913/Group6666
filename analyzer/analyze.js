@@ -12,10 +12,10 @@
 //   layout      plan.js: bars that sound alike get one layout; each group's lead layer (low end, backbeat, melody) picks
 //               the mechanics and their notes (per-mechanic tracks in _midi.json, named in the level's "tuning")
 
-import { planLevel } from './plan.js';
+import { planLevel } from './plan.js?v=5';
 import { stft, decimate, resample, smallMedian, movingMedian, movingMean, percentile, interpAt, peaks } from './dsp.js';
 
-export const VERSION = 2;
+export const VERSION = 5;
 export const SR = 22050, NFFT = 2048, HOP = 256, FPS = SR / HOP;
 const BIN_HZ = SR / NFFT;
 const LOUD_DT = 1 / 32;
@@ -281,6 +281,22 @@ export function analyze(channels, sampleRate, opts = {}, progress = () => {}) {
   const energy = barEnergy(db, fba, bar, bars, x.length / SR, Wi);
   const loud = loudCurve(db, tsSong);
   const bands = visualBands(S.mag, frames, bins, tsSong);
+  // A sustained bass can keep all three low bands at a plateau. Keep its body, but reserve
+  // headroom for a short attack at each measured kick (or a bass note between kicks).
+  const kickSteps = new Set(drums.kick.map(h => h.r));
+  const attacks = [...drums.kick, ...bass.filter(q => ![q.r - 1, q.r, q.r + 1].some(r => kickSteps.has(r)))
+    .map(q => ({ ...q, v: 0.55 }))];
+  const pulse = new Float32Array(bands.length);
+  for (const h of attacks) {
+    const onset = tOf(h.r) + h.dev;
+    const decay = Math.min(0.16, beat * 0.28);
+    for (let i = Math.max(0, Math.round(onset / LOUD_DT)); i < pulse.length && ts[i] < onset + 3 * decay; i++) {
+      pulse[i] = Math.max(pulse[i], h.v * Math.exp(-Math.max(0, ts[i] - onset) / decay));
+    }
+  }
+  if (attacks.length) bands.forEach((row, i) => {
+    for (let k = 0; k < 3; k++) row[k] = r3(0.60 * row[k] + 0.40 * pulse[i]);
+  });
   // the sky: warm while the kick and bass play, cool where they drop out (no parts: the chords' 5b / 5c as before)
   const sky = parts.runs.length > 1 ? parts.runs.filter((r) => tOf(r.a * 16) < dur).map((r, i) => [i ? r3(tOf(r.a * 16)) : 0, r.full]) : undefined;
   const kicks = drums.kick.filter((h) => h.r >= 0 && tOf(h.r) < dur).map((h) => ({ t: r3(tOf(h.r)), step: ((h.r % 16) + 16) % 16, v: Math.round(h.v * 100) / 100 }));
@@ -296,6 +312,7 @@ export function analyze(channels, sampleRate, opts = {}, progress = () => {}) {
     // generated level's presses may be off the beat) and every mechanic on its own track from the layout; the climax
     // held to the end when it is a part's start; a glide's note at least 1.4 beats, a ribbon two bars at most
     tuning: {
+      bar_height: '3.3', pump_height: '1.55',
       MECHANICS: plan.mechanics.join(','), MECHANIC_SECTIONS: '', GRID_LOCK: '0', STAR_T: '', REST_SPANS: '',
       TERRACE_PER_ST: '0', TERRACE_SECTIONS: '', CONTOUR_SECTIONS: '', HOPS_FROM_EVENT: '', SLIDE_COMBO_FROM: '',
       ...(parts.climax >= 0 ? { 'track.CLIMAX_HOLD': '1' } : {}),
@@ -886,10 +903,12 @@ function keepRegister(notes) {
 function quantizeNotes(notes, rOf, tOf, step) {
   const out = [];
   for (const q of notes) {
-    const r = Math.round(rOf(q.a / FPS + CAL.lag)), e = Math.round(rOf(q.b / FPS + CAL.lag));
+    const onset = rOf(q.a / FPS + CAL.lag);
+    const r = Math.round(onset), e = Math.round(rOf(q.b / FPS + CAL.lag));
     const len = Math.max(1, e - r);
-    if (out.length && out[out.length - 1].r === r) { if (len > out[out.length - 1].len) out[out.length - 1] = { r, len, midi: q.midi }; continue; }
-    out.push({ r, len, midi: q.midi });
+    const note = { r, len, midi: q.midi, dev: (onset - r) * step };
+    if (out.length && out[out.length - 1].r === r) { if (len > out[out.length - 1].len) out[out.length - 1] = note; continue; }
+    out.push(note);
   }
   for (let i = 0; i + 1 < out.length; i++) out[i].len = Math.max(1, Math.min(out[i].len, out[i + 1].r - out[i].r));
   return out;

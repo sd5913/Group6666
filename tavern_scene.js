@@ -203,17 +203,17 @@
     actx.imageSmoothingEnabled = false;
     actx.drawImage(pixelCanvas, 0, 0, W, H);
     actx.beginPath();
-    actx.moveTo(423, 649); actx.lineTo(857, 649); actx.lineTo(846, 697);
-    actx.lineTo(434, 697); actx.closePath();
+    actx.moveTo(268, 330); actx.lineTo(462, 330); actx.lineTo(457, 354);
+    actx.lineTo(273, 354); actx.closePath();
     actx.fillStyle = '#362638'; actx.fill();
     actx.lineWidth = 3; actx.strokeStyle = '#9e6770'; actx.stroke();
-    actx.fillStyle = '#563447'; actx.fillRect(451, 662, 378, 24);
+    actx.fillStyle = '#563447'; actx.fillRect(274, 335, 182, 14);
     actx.font = '40px Upheaval, monospace';
     actx.textBaseline = 'top'; actx.textAlign = 'left';
     hudText(actx, 'SLIME PUB', 128, 78);
-    actx.font = '30px Upheaval, monospace';
+    actx.font = '13px Upheaval, monospace';
     actx.textAlign = 'center';
-    hudText(actx, 'CLICK THE RECORD PLAYER', 640, 654);
+    actx.fillStyle = '#f9e7c4'; actx.fillText('CLICK THE RECORD PLAYER', 365, 336);
   }
   function hudText(g, text, x, y) {
     g.lineJoin = 'round'; g.lineWidth = 3;

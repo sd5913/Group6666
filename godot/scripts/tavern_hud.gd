@@ -3,17 +3,27 @@ extends Node2D
 
 const FONT := preload("res://assets/fonts/upheaval/upheavtt.ttf")
 const TITLE := "SLIME PUB"
+const RECORD_PROMPT := "CLICK THE RECORD PLAYER"
+const RECORD_PROMPT_CENTER := Vector2(365, 342)
+const RECORD_PROMPT_FONT_SIZE := 13
 
 func _draw() -> void:
 	_draw_title_plaque()
-	var card := PackedVector2Array([Vector2(423, 649), Vector2(857, 649),
-		Vector2(846, 697), Vector2(434, 697)])
+	_draw_record_prompt()
+
+
+func _draw_record_prompt() -> void:
+	var center := RECORD_PROMPT_CENTER
+	var card := PackedVector2Array([center + Vector2(-97, -12), center + Vector2(97, -12),
+		center + Vector2(92, 12), center + Vector2(-92, 12)])
 	draw_colored_polygon(card, Color("#362638"))
 	var border := card.duplicate()
 	border.append(card[0])
-	draw_polyline(border, Color("#9e6770"), 3.0)
-	draw_rect(Rect2(451, 662, 378, 24), Color("#563447"))
-	_text("CLICK THE RECORD PLAYER", Vector2(451, 679), 26, HORIZONTAL_ALIGNMENT_CENTER, 378)
+	draw_polyline(border, Color("#9e6770"), 2.0)
+	draw_rect(Rect2(center + Vector2(-91, -7), Vector2(182, 14)), Color("#563447"))
+	var width := FONT.get_string_size(RECORD_PROMPT, HORIZONTAL_ALIGNMENT_LEFT, -1, RECORD_PROMPT_FONT_SIZE).x
+	var baseline := center + Vector2(-roundf(width * 0.5), 4)
+	_text(RECORD_PROMPT, baseline, RECORD_PROMPT_FONT_SIZE, HORIZONTAL_ALIGNMENT_LEFT, -1, Vector2(1, 1))
 
 
 func _draw_title_plaque() -> void:
@@ -49,6 +59,6 @@ func _plaque_shape(rect: Rect2, cut: float, color: Color) -> void:
 	]), color)
 
 
-func _text(value: String, pos: Vector2, size: int, align: HorizontalAlignment, width: float) -> void:
-	draw_string(FONT, pos + Vector2(3, 3), value, align, width, size, Color("#2a1c32"))
+func _text(value: String, pos: Vector2, size: int, align: HorizontalAlignment, width: float, shadow := Vector2(3, 3)) -> void:
+	draw_string(FONT, pos + shadow, value, align, width, size, Color("#2a1c32"))
 	draw_string(FONT, pos, value, align, width, size, Color("#f9e7c4"))
