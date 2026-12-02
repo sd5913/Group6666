@@ -115,7 +115,14 @@ func _add(k: Array) -> void:
 	# a bounce may come down on the next slam's run-up, if it still leaves about a beat of it before that edge
 	if _runups.any(func(s): return edge < s[1] + 0.25 and land > s[1] - 0.45):
 		return
+	var glide = L.mechanic("glide")
+	var handoff: Dictionary = glide.reserve_slam_handoff(t, land, edge) if glide != null and L.data.get("custom", false) else {}
 	_place(k, SLAM_DROP)
+	if not handoff.is_empty():
+		slams[-1].handoff = handoff
+		handoff.slam = slams[-1]
+		# One pit from the slam pad through the end of the ribbon.
+		L.pits[-1][1] = handoff.pit[1]
 
 
 ## A slam on kick t the player comes into from the air, thrown off a hop string's last flute at from_t (scripts/
@@ -213,7 +220,11 @@ func _hit_arcs(s: Dictionary, y_press: float, vy: float) -> void:
 	else:
 		hit = s.t + maxf(0.02, (y_press - pad_y) / SLAM_V)
 		L.arcs.append({"ta": s.t, "tb": hit, "ya": y_press, "yb": pad_y, "vy": 0.0, "g": 1.0, "hover": true, "ramp_from": s.t})
-	L.arcs.append(L.arc(hit, s.land, L.plat_h(s.land) + L.HALF, pad_y))
+	var handoff: Dictionary = s.get("handoff", {})
+	if handoff.is_empty():
+		L.arcs.append(L.arc(hit, s.land, L.plat_h(s.land) + L.HALF, pad_y))
+	else:
+		L.arcs.append(L.arc(hit, handoff.t0, handoff.segs[0].y, pad_y))
 
 
 ## When each bounce comes down (towers count the climax's strong beats a bounce lands on as taken).
@@ -222,6 +233,13 @@ func landings() -> Array:
 
 
 ## On its kick (a terrace's slam: on its step's low lead note).
+func _exit_tree() -> void:
+	for s in slams:
+		if s.has("handoff"):
+			s.handoff.erase("slam")
+			s.erase("handoff")
+
+
 func anchors() -> Array:
 	return slams.map(func(s): return [s.t, "lead" if not L.terrace.is_empty() and L.GRID_LOCK == 0 else "kick"])
 
@@ -356,9 +374,12 @@ func after_step(_delta: float) -> void:
 		if SLAM_G > 0.0 and not on_time:
 			s.missed = true
 			continue
-		var tt: float = maxf(0.25, s.land - L.now)
+		var handoff: Dictionary = s.get("handoff", {})
+		var land_t: float = s.land if handoff.is_empty() else handoff.t0
+		var landing_y: float = L.plat_h(s.land) + L.HALF if handoff.is_empty() else handoff.segs[0].y
+		var tt: float = maxf(0.25, land_t - L.now)
 		var y: float = L.player.global_position.y
-		L.player.jump((L.plat_h(s.land) + L.HALF - y) / tt + L.GRAVITY * tt * 0.5)
+		L.player.jump((landing_y - y) / tt + L.GRAVITY * tt * 0.5)
 		s.bounced = L.now
 		L.sfx.play("slam_hit")
 		L.judge(L.now - s.t if SLAM_G > 0.0 else s.press - s.t)

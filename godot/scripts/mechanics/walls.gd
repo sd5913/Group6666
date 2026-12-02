@@ -53,6 +53,10 @@ func plan_air() -> void:
 		for n in L.song.notes(track):
 			notes.append([n[0], n[3], (n[3] - v_lo) / maxf(1.0, v_hi - v_lo), track])
 	notes.sort_custom(func(a, b): return a[0] < b[0])
+	var rises := {}
+	if L.data.get("custom", false):
+		for pair in L.data.get("wall_rises", []):
+			rises[float(pair[0])] = float(pair[1])
 	for n in notes:
 		var t: float = n[0]
 		var tb := _wall_t(t)
@@ -68,6 +72,8 @@ func plan_air() -> void:
 			continue
 		walls.append({"t": t, "tb": tb, "n": roundi(lerpf(WALL_BLOCKS_MIN, WALL_BLOCKS_MAX, n[2])), "track": n[3],
 			"judged": false, "broken": false, "hit": false, "held": 0.0})
+		if rises.has(t):
+			walls[-1].rise_at = rises[t]
 		L.busy_spans.append([start, end])
 
 
@@ -153,7 +159,8 @@ func update_motion(_delta: float) -> void:
 			continue
 		var base: float = w.seg.top if not w.seg.is_empty() else L.ground_h(w.tb)
 		var lead: float = w.t - now
-		var rise: float = lead - WALL_RISE_BEATS * L.beat  # time left until the blocks come up
+		var rise_at: float = w.get("rise_at", w.t - WALL_RISE_BEATS * L.beat)
+		var rise := rise_at - now  # time left until the blocks come up
 		var show_outline: bool = rise > 0.0 and lead < WALL_OUTLINE_BEATS * L.beat
 		var blink := 0.5 + 0.5 * _hat_pulse(now)
 		for d in w.dashes:

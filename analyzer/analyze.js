@@ -12,10 +12,10 @@
 //   layout      plan.js: bars that sound alike get one layout; each group's lead layer (low end, backbeat, melody) picks
 //               the mechanics and their notes (per-mechanic tracks in _midi.json, named in the level's "tuning")
 
-import { planLevel } from './plan.js?v=5';
+import { planLevel } from './plan.js?v=8';
 import { stft, decimate, resample, smallMedian, movingMedian, movingMean, percentile, interpAt, peaks } from './dsp.js';
 
-export const VERSION = 5;
+export const VERSION = 8;
 export const SR = 22050, NFFT = 2048, HOP = 256, FPS = SR / HOP;
 const BIN_HZ = SR / NFFT;
 const LOUD_DT = 1 / 32;
@@ -271,7 +271,8 @@ export function analyze(channels, sampleRate, opts = {}, progress = () => {}) {
 
   // ---- the layout: which mechanic on which note (plan.js)
   const shape = barShape(chroma, [nk, ns, nh], fba, bar, bars, Wi);
-  const plan = planLevel({ drums, lead, bass, bars, tier, phraseStarts, beat, step, tOf, dur, shape });
+  const plan = planLevel({ drums, lead, bass, arp, bars, tier, phraseStarts, beat, step, tOf, dur, shape,
+    climax, climaxBars: parts.climax >= 0 ? bars - climax : 2 });
   mark('layout');
 
   // ---- the level file and its two companions
@@ -313,15 +314,17 @@ export function analyze(channels, sampleRate, opts = {}, progress = () => {}) {
     // held to the end when it is a part's start; a glide's note at least 1.4 beats, a ribbon two bars at most
     tuning: {
       bar_height: '3.3', pump_height: '1.55',
-      MECHANICS: plan.mechanics.join(','), MECHANIC_SECTIONS: '', GRID_LOCK: '0', STAR_T: '', REST_SPANS: '',
+      MECHANICS: plan.mechanics.join(','), MECHANIC_SECTIONS: '', GRID_LOCK: '0', STAR_T: '', REST_BEAT: '0', REST_SPANS: '',
       TERRACE_PER_ST: '0', TERRACE_SECTIONS: '', CONTOUR_SECTIONS: '', HOPS_FROM_EVENT: '', SLIDE_COMBO_FROM: '',
       ...(parts.climax >= 0 ? { 'track.CLIMAX_HOLD': '1' } : {}),
       GLIDE_TRACK: 'g_glide', GLIDE_FILL_TRACKS: '', GLIDE_FROM_PHRASE: '1', GLIDE_MIN_NOTE: String(r3(1.4 * beat)), GLIDE_MAX_BEATS: '8',
       STEP_TRACK: 'g_steps', STEP_MIN_NOTES: '1', STEP_FROM_PHRASE: '1', STEP_MIN_JUMPS: '1',
       WALL_TRACKS: 'g_walls', JAW_TRACKS: 'g_jaws',
-      SLAM_TRACK: 'g_slam', SLAM_FROM_T: '0',
+      SLAM_TRACK: 'g_slam', SLAM_FROM_T: '0', SLIDE_TRACK: 'g_slide',
       DRUM_TRACK: 'g_drums', DRUM_MIN_GAP: '0', DRUM_TEACH: 'B', DRUM_MIX: 'B', DRUM_PRESS: '1',
     },
+    rhythm_drops: plan.rhythmDrops, wall_rises: plan.wallRises, cue_sources: plan.sources,
+    air_combos: plan.airCombos, combo_chains: plan.chains, slide_links: plan.slideLinks,
     ...(sky ? { sky } : {}),
     far_loud: farLoud,
     warp: flow.table,   // [[song t, level t]]: the game runs its clock through this (the song's tempo drifts)

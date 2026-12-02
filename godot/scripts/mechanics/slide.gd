@@ -21,6 +21,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const VoxelColumn := preload("res://scripts/view/voxel_column.gd")
 const VoxelDebris := preload("res://scripts/view/voxel_debris.gd")
 
+var SLIDE_TRACK := ""          # explicit clap positions in a custom chart
 var SLIDE_FROM_PHRASE := 2     # the first phrase with slides (the first teaches the slams on their own)
 var SLIDE_LEAD := 0.1          # a block comes down this far ahead of the player (seconds of run): over its head
 var SLIDE_T := 0.6             # how long a slide lasts at least (seconds)
@@ -53,6 +54,9 @@ func teach(at: Array, _kind := "") -> void:
 ## Claps that aren't on a kick, on solid ground clear of the other mechanics (the slams are planned first); then each
 ## curtain's lead notes, as many as there is room for once every clap has its block.
 func plan_air() -> void:
+	if SLIDE_TRACK != "":
+		_plan_custom()
+		return
 	var vels: Array = L.song.velocities("clap")
 	var v_lo: float = vels[0] if not vels.is_empty() else 64.0
 	var v_hi: float = vels[-1] if not vels.is_empty() else 127.0
@@ -89,8 +93,50 @@ func plan_air() -> void:
 			b.busy[1] = tb + 0.3  # (the span in L.busy_spans grows with it)
 
 
-func _add(t: float, k: float, busy: Array, combo: bool) -> void:
-	var parts := [{"t": t, "t_block": t + SLIDE_LEAD, "w": lerpf(SLIDE_W_MIN, SLIDE_W_MAX, k), "track": "clap"}]
+## Only keep a charted slide if the preceding move has an actual landing.
+func _plan_custom() -> void:
+	var links := {}
+	for link in L.data.get("slide_links", []):
+		links[float(link.t)] = link
+	for n in L.song.notes(SLIDE_TRACK):
+		var t: float = n[0]
+		var span := [t - 0.22, t + SLIDE_T + 0.1]
+		if not _clear(span, []):
+			continue
+		if L.data.has("slide_links"):
+			var link: Dictionary = links.get(t, {})
+			if link.is_empty() or span[0] < _custom_landing(link) + 0.045:
+				continue
+		else:
+			var slam = L.mechanic("slam")
+			if slam == null or not slam.slams.any(func(s): return t >= s.land + 0.28 and t <= s.land + maxf(0.53, 1.55 * L.beat) + 0.004):
+				continue
+		_add(t, clampf((n[3] - 40.0) / 87.0, 0.0, 1.0), span, true, SLIDE_TRACK)
+
+
+func _custom_landing(link: Dictionary) -> float:
+	var part = L.mechanic(str(link.from))
+	if part == null:
+		return INF
+	var start: float = link.start
+	match str(link.from):
+		"slam":
+			for s in part.slams:
+				if absf(s.t - start) < 0.004 and not s.has("handoff"):
+					return s.land
+		"drums":
+			for d in part.drums:
+				if absf(d.t - start) < 0.004:
+					return d.land_t
+		"glide":
+			for g in part.glides:
+				if absf(g.t0 - start) < 0.004:
+					return g.air[1] + (0.0 if g.get("handoff", false) else part.GLIDE_RELEASE_WINDOW)
+	return INF
+
+
+func _add(t: float, k: float, busy: Array, combo: bool, track := "clap") -> void:
+	var parts := [{"t": t, "t_block": t + SLIDE_LEAD, "w": lerpf(SLIDE_W_MIN, SLIDE_W_MAX, k), "track": track}]
 	blocks.append({"t": t, "parts": parts, "busy": busy, "hit": false, "judged": false, "passed": false, "combo": combo})
 	L.busy_spans.append(busy)
 
@@ -201,7 +247,7 @@ func _clear(span: Array, own: Array) -> bool:
 func plan_contacts() -> void:
 	for b in blocks:
 		for c in [b.t - 0.4, b.t - 0.2, b.t]:  # flat ground for the run-up and the slide
-			L.contacts.append(c)
+			L.contacts.append(maxf(c, b.busy[0]) if SLIDE_TRACK != "" else c)
 		for p in b.parts:
 			L.contacts.append(p.t_block)
 		L.key_contacts.append(b.t)

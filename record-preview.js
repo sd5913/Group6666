@@ -9,7 +9,12 @@
     { id: 'g_jaws', label: 'Closing pillars', color: '#c8a6f0', key: 'Shift · Dash' },
     { id: 'g_steps', label: 'Step platform', color: '#f2c17e', key: 'Space · Jump' },
     { id: 'g_glide', label: 'Glide ribbon', color: '#e6a4eb', key: 'Space · Hold, then release' },
+    { id: 'g_slide', label: 'Slide curtain', color: '#8ce2ac', key: 'S or ↓ · Slide' },
+    { id: 'g_air_jaw', label: 'Midair pillars', color: '#ffb57e', key: 'Shift · Dash in the air' },
+    { id: 'g_air_glide', label: 'Slam to glide', color: '#a89cf9', key: 'Space · Catch and hold' },
+    { id: 'g_plunge', label: 'Drop landing', color: '#c6a6f0', key: 'Automatic · Then jump on the drum' },
   ];
+  const sounds = { kick: 'Kick', clap: 'Snare / clap', bass: 'Bass note', lead: 'Melody note', arp: 'Arpeggio' };
   const windowSeconds = 12;
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -72,6 +77,7 @@
       case 'g_walls':
         for (let i = 0; i < 4; i++) ctx.fillRect(x - 7, y - 32 + i * 8, 14, 6);
         break;
+      case 'g_air_jaw':
       case 'g_jaws':
         ctx.globalAlpha = .47;
         ctx.fillRect(x - 9, y - 65, 18, 43);
@@ -80,9 +86,17 @@
         ctx.fillRect(x - 9, y - 25, 18, 4);
         ctx.fillRect(x - 9, y, 18, 4);
         break;
+      case 'g_slide':
+        ctx.fillRect(x - 8, y - 42, 16, 29);
+        break;
+      case 'g_plunge':
+        ctx.fillRect(x - 7, y - 4, 14, 3);
+        ctx.fillRect(x - 1, y - 17, 2, 10);
+        break;
       case 'g_steps':
         for (let i = 0; i < 3; i++) ctx.fillRect(x - 12 + i * 7, y - 5 - i * 5, 7, 5 + i * 5);
         break;
+      case 'g_air_glide':
       case 'g_glide':
         ctx.beginPath();
         ctx.moveTo(x, y - 14);
@@ -116,8 +130,26 @@
 
     function setChart(level, midi) {
       if (!Number.isFinite(level.dur) || level.dur <= 0 || !midi.tracks) throw new Error('Invalid chart');
+      const sources = new Map((level.cue_sources || []).map(([track, at, sound]) => [track + ':' + at, sounds[sound]]));
+      const rises = new Map(level.wall_rises || []);
+      const chains = new Map();
+      const names = new Map(tracks.map(track => [track.id, track.label]));
+      names.set('g_air_glide', 'Glide ribbon');
+      for (const steps of level.combo_chains || []) {
+        const label = steps.map(([track]) => names.get(track)).join(' → ');
+        for (const [track, at] of steps) chains.set(track + ':' + at, label);
+      }
+      if (!level.combo_chains) {
+        for (const combo of level.air_combos || []) {
+          const start = combo.kind === 'air_jaw' ? 'g_drums' : 'g_slam';
+          const label = combo.kind === 'air_jaw' ? 'Drum → midair dash' : 'Slam → glide';
+          chains.set(start + ':' + combo.start, label);
+          chains.set('g_' + combo.kind + ':' + combo.cue, label);
+        }
+      }
       const notes = tracks.flatMap(track => (midi.tracks[track.id] || []).map(([at, length, pitch, velocity]) =>
-        ({ track, at, length, pitch, velocity }))).sort((a, b) => a.at - b.at);
+        ({ track, at, length, pitch, velocity, source: sources.get(track.id + ':' + at),
+          rise: track.id === 'g_walls' ? rises.get(at) : undefined, chain: chains.get(track.id + ':' + at) }))).sort((a, b) => a.at - b.at);
       chart = { level, notes, ground: elevation(level), span: Math.min(windowSeconds, level.dur) };
       windowStart = 0;
       active = undefined;
@@ -137,7 +169,8 @@
 
     function updateDetail() {
       detail.textContent = active
-        ? time(active.at, true) + ' · ' + active.track.label + ' · ' + active.track.key
+        ? [time(active.at, true), active.track.label, active.track.key, active.source,
+          active.rise === undefined ? '' : 'Kick cue ' + time(active.rise, true), active.chain].filter(Boolean).join(' · ')
         : 'No obstacle selected.';
     }
 
@@ -169,7 +202,7 @@
     function drawMap() {
       const context = canvasContext(map);
       if (!context) return;
-      const { ctx, width } = context;
+      const { ctx, width, height } = context;
       const start = windowStart, end = start + chart.span;
       const left = width < 500 ? 94 : 122, right = width - 20;
       const x = t => left + (right - left) * (t - start) / chart.span;
@@ -186,15 +219,16 @@
       if (beat > 0) {
         for (let n = Math.ceil((start - barStart) / beat); barStart + n * beat < end; n++) {
           const at = x(barStart + n * beat);
-          line(ctx, at, 22, at, 368, n % 4 === 0 ? '#49354f' : '#302539');
+          line(ctx, at, 22, at, height - 5, n % 4 === 0 ? '#49354f' : '#302539');
         }
       }
       for (const y of [52, 103, 153, 192]) line(ctx, left, y, right, y, '#35263e');
       const floorY = t => {
         const row = level.bands[Math.floor(t / level.loud_dt)] || [0, 0, 0];
         const bass = (row[0] + row[1] + row[2]) / 3;
-        const slam = visible.find(note => note.track.id === 'g_slam' && Math.abs(t - note.at) <= .22);
-        return ground - 10 * sampleHeight(chart.ground, t) - bass * 14 + (slam ? 25 : 0);
+        const slam = visible.some(note => note.track.id === 'g_slam' && Math.abs(t - note.at) <= .22);
+        const drop = (level.rhythm_drops || []).find(cue => t >= cue.t && t <= cue.drum + .15);
+        return ground - 10 * sampleHeight(chart.ground, t) - bass * 14 + (slam ? 25 : 0) + (drop ? drop.height * 10 : 0);
       };
       for (let col = left; col < right; col += 5) {
         const y = Math.round(floorY(start + (col - left) * chart.span / (right - left)));
@@ -236,7 +270,7 @@
       }
       if (active) {
         ctx.setLineDash([4, 4]);
-        line(ctx, clampX(active.at), 24, clampX(active.at), 368, '#ffe5c8');
+        line(ctx, clampX(active.at), 24, clampX(active.at), height - 5, '#ffe5c8');
         ctx.setLineDash([]);
       }
     }

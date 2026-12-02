@@ -71,6 +71,16 @@ func place() -> void:
 	for t in _taught:
 		_add_block(t, false, "2a")
 	if not JAW_TRACKS.is_empty():
+		var drums = L.mechanic("drums")
+		if drums != null:
+			for dash in drums.air_dashes:
+				if not dash.custom_jaw:
+					continue
+				var gate := _add_block(dash.t, false, "2a")
+				if not gate.is_empty():
+					gate.air_dash = dash
+					gate.follow = true
+					gate.track = "g_air_jaw"
 		var lead_t := -INF
 		for t in _track_notes():
 			var follow: bool = t - lead_t < L.dash_cd() + 0.05
@@ -211,8 +221,9 @@ func update_motion(_delta: float) -> void:
 				b.squeeze = lerpf(b.squeeze, aim.squeeze, 0.5)
 		var c: float = b.seg.top + L.HALF if not b.seg.is_empty() else b.y + (mid - 0.5) * 0.3 * k
 		var gap: float = lerpf(b.squeeze, maxf(b.squeeze, JAW_OPEN * (0.8 + 0.4 * mid)), k)
-		if now > b.t:
-			gap = b.squeeze * maxf(0.0, 1.0 - (now - b.t) / JAW_SLAM_T)
+		var close_at: float = b.t + L.WINDOW if b.has("air_dash") else b.t
+		if now > close_at:
+			gap = b.squeeze * maxf(0.0, 1.0 - (now - close_at) / JAW_SLAM_T)
 		elif absf(player.position.x - b.x) < b.w * 0.5 + PlayerScript.RADIUS + 0.3:
 			# never close onto the player: while it passes (late off a drum, say), the gap shifts so it always fits
 			var room := maxf(0.0, gap - L.HALF - 0.1)
@@ -270,6 +281,13 @@ func after_step(_delta: float) -> void:
 		var win: float = BIG_WINDOW if b.big else L.WINDOW
 		if now < b.t - JAW_CLOSE_T:
 			break
+		if b.has("air_dash"):
+			if not b.broken:
+				if b.air_dash.used:
+					_vanish(b)
+				elif now >= b.t + win + JAW_SLAM_T:
+					_dent(b)
+			continue
 		var dashed: bool = L.dash_press >= b.t - win and L.dash_press <= b.t + win
 		if now >= b.t - win and dashed and not b.credited and absf(p.y - b.centre) < 2.2:
 			b.credited = true

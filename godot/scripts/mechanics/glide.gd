@@ -141,13 +141,37 @@ func _add(group: Array, track: String) -> void:
 	L.busy_spans.append(runup)
 
 
+## Continue an already playable slam into a ribbon on the next sustained note.
+func reserve_slam_handoff(slam_t: float, normal_land: float, edge: float) -> Dictionary:
+	for combo in L.data.get("air_combos", []):
+		if combo.kind != "air_glide" or absf(float(combo.start) - slam_t) > 0.002:
+			continue
+		var t0: float = combo.cue
+		var note: Array = L.song.nearest("g_air_glide", t0)
+		if note.is_empty() or absf(float(note[0]) - t0) > 0.002 or t0 < slam_t + 0.42 or t0 > normal_land - 0.17:
+			return {}
+		var t_end: float = t0 + note[1]
+		if t_end > L.data.dur - 1.0 or not _fits(t0, t_end):
+			return {}
+		var pit := [t0, t_end - GLIDE_RELEASE_WINDOW + sqrt(2.0 * GLIDE_DROP_MIN / L.GRAVITY) - 0.02]
+		var air := [t0, t_end + _fall() + GLIDE_RELEASE_WINDOW]
+		var g := {"t0": t0, "t_end": t_end, "segs": [{"ta": t0, "tb": t_end, "pitch": note[2]}],
+			"used": false, "judged": false, "released": false, "dropped": false, "landed": false, "rel_t": INF,
+			"track": "g_air_glide", "p0": note[2], "air": air, "pit": pit, "runup": [edge, t0], "handoff": true}
+		glides.append(g)
+		L.air_spans.append(air)
+		return g
+	return {}
+
+
 ## Flat ground under the run-up, at the height of the note's own key; and ground all the way from the gap's end to
 ## where the latest dive lands (a let-go at the window's end).
 func plan_contacts() -> void:
 	for g in glides:
-		L.contacts.append(g.t0 - GLIDE_RUNUP)
-		L.contacts.append(g.t0 - GLIDE_RUNUP * 0.5)
-		L.key_contacts.append(g.t0)
+		if not g.get("handoff", false):
+			L.contacts.append(g.t0 - GLIDE_RUNUP)
+			L.contacts.append(g.t0 - GLIDE_RUNUP * 0.5)
+			L.key_contacts.append(g.t0)
 		var t: float = g.pit[1] + 0.1
 		while t < g.air[1] + GLIDE_RELEASE_WINDOW:
 			L.contacts.append(t)
@@ -160,7 +184,12 @@ func plan_contacts() -> void:
 func carve_late() -> void:
 	for g in glides:
 		var take_off: float = L.seg_at(g.t0).get("base", L.ground_h(g.t0) + L.mech_lift)
-		var end_feet: float = take_off + GLIDE_LIFT + _rel(g.segs[-1].pitch, g.p0) - GLIDE_SINK * (g.t_end - g.t0)
+		var lift := GLIDE_LIFT
+		if g.get("handoff", false):
+			take_off = L.seg_at(g.slam.t).get("base", take_off)
+			lift = 2.75
+			g.entry_y = take_off + L.HALF + lift
+		var end_feet: float = take_off + lift + _rel(g.segs[-1].pitch, g.p0) - GLIDE_SINK * (g.t_end - g.t0)
 		var t: float = g.pit[1] + 0.01
 		while t < g.air[1]:
 			var land: Dictionary = L.seg_at(t)
@@ -179,11 +208,13 @@ func carve_late() -> void:
 ## (stepping between notes, sinking all along), lets go at its end and dives onto the ground after it.
 func solve() -> void:
 	for g in glides:
-		var y0: float = L.plat_h(g.t0) + L.HALF
+		var handoff: bool = g.get("handoff", false)
+		var entry: float = g.entry_y if handoff else L.plat_h(g.t0) + L.HALF + GLIDE_LIFT
 		for s in g.segs:
-			s.y = y0 + GLIDE_LIFT + _rel(s.pitch, g.p0)
-		g.reach_t = g.t0 + _rise_time(GLIDE_LIFT)
-		L.arcs.append(L.arc(g.t0, g.reach_t, band_y(g, g.reach_t)))
+			s.y = entry + _rel(s.pitch, g.p0)
+		g.reach_t = g.t0 if handoff else g.t0 + _rise_time(GLIDE_LIFT)
+		if not handoff:
+			L.arcs.append(L.arc(g.t0, g.reach_t, band_y(g, g.reach_t)))
 		var t: float = g.reach_t
 		for i in g.segs.size():
 			var s: Dictionary = g.segs[i]
@@ -443,10 +474,15 @@ func jump_claim(press: float) -> int:
 	for g in glides:
 		if g.judged or L.press_kept(press) < g.t0 - L.EARLY_PRESS or press > g.t0 + GLIDE_WINDOW:
 			continue
-		if L.now < g.t0 - 0.06 or not L.can_jump():
+		var handoff: bool = g.get("handoff", false)
+		if handoff:
+			if L.now < g.t0 - 0.001 or g.slam.bounced == -INF or L.player.grounded:
+				return WAIT if L.now <= g.t0 + GLIDE_WINDOW else PASS
+		elif L.now < g.t0 - 0.06 or not L.can_jump():
 			return WAIT if L.now <= g.t0 + GLIDE_WINDOW else PASS
 		g.judged = true
-		L.player.jump(GLIDE_V)
+		if not handoff:
+			L.player.jump(GLIDE_V)
 		L.judge_early(press - g.t0, GLIDE_WINDOW, "Press SPACE when the long note starts")
 		return TAKEN
 	return PASS
@@ -473,7 +509,10 @@ func before_step(_delta: float) -> void:
 		elif L.now > g.t_end:
 			continue
 		var y: float = band_y(g, L.now)
-		if L.jump_held and not L.player.grounded and p.y >= minf(y, band_y(g, L.now - 0.1)) - GLIDE_REACH:
+		var handoff: bool = g.get("handoff", false)
+		var can_catch: bool = not handoff or g.used or (g.judged and L.now <= g.t0 + GLIDE_WINDOW)
+		var reach: float = GLIDE_REACH + (0.45 if handoff and not g.used else 0.0)
+		if can_catch and L.jump_held and not L.player.grounded and p.y >= minf(y, band_y(g, L.now - 0.1)) - reach:
 			L.player.hover(0.06, y)
 			g.used = true
 

@@ -44,6 +44,11 @@ var mats := {}
 
 func plan_air() -> void:
 	var kicks := _pick_kicks().filter(func(k): return _room_for(k.t))
+	var custom_dashes := {}
+	if L.data.get("custom", false):
+		for combo in L.data.get("air_combos", []):
+			if combo.kind == "air_jaw":
+				custom_dashes[float(combo.start)] = combo
 	var first_phrase: int = L.phrases.filter(func(p): return kicks.size() > 0 and kicks[0].t >= p - 0.001).size()
 	var beat: float = L.beat
 	for i in kicks.size():
@@ -51,6 +56,10 @@ func plan_air() -> void:
 		var kind: String = kicks[i].branch
 		var next: float = kicks[i + 1].t if i + 1 < kicks.size() else INF
 		var t3 := tk + 2.0 * beat
+		var combo: Dictionary = custom_dashes.get(tk, {})
+		if not combo.is_empty() and _custom_dash_fits(tk, combo.cue, combo.land, next):
+			_add_air_dash(tk, combo.cue, kind, combo.land)
+			continue
 		var mode := _drum_mode(tk, first_phrase, i == kicks.size() - 1)
 		if mode != "B" and (t3 >= next - 0.3 or not _kick_near(t3)):
 			mode = "B"
@@ -83,11 +92,21 @@ func plan_air() -> void:
 
 
 ## A drum on kick tk needing an air dash on t3 to carry across to the platform set back after it (mode A).
-func _add_air_dash(tk: float, t3: float, kind: String) -> void:
-	var on: float = t3 + AIR_DASH_BEATS * L.beat  # the set-back platform starts here
+func _custom_dash_fits(t: float, cue: float, land: float, next: float) -> bool:
+	if L.mechanic("jaws") == null or cue < t + 0.55 or land < cue + 0.25 or land > next - DRUM_HALF_T:
+		return false
+	return not (L.air_spans + L.busy_spans + L.pits).any(func(s):
+		return t - DRUM_HALF_T < s[1] + 0.04 and land > s[0] - 0.04)
+
+
+func _add_air_dash(tk: float, t3: float, kind: String, custom_land := -1.0) -> void:
+	var on: float = custom_land if custom_land >= 0.0 else t3 + AIR_DASH_BEATS * L.beat  # the set-back platform starts here
 	var da := _drum({"t": tk, "arc_t": t3, "land_t": on, "mode": "A", "kind": kind})
 	drums.append(da)
-	air_dashes.append({"t": t3, "until": on, "used": false})
+	var air := {"t": t3, "until": on, "used": false, "custom_jaw": custom_land >= 0.0}
+	air_dashes.append(air)
+	if air.custom_jaw:
+		da.custom_dash = true
 	L.pits.append([tk + da.pad, on - L.LAND_EDGE_T])
 	L.air_spans.append([tk, on])
 
@@ -154,10 +173,22 @@ func surface(s: Dictionary, top: float, x: float) -> float:
 	return top + d.skin_c - u * sin(DRUM_TILT) if u <= d.r else top
 
 
+func carve_late() -> void:
+	for a in air_dashes:
+		if not a.custom_jaw:
+			continue
+		var ledge: Dictionary = L.seg_at(a.until)
+		if not ledge.is_empty():
+			ledge.still = true
+
+
 ## Each drum throws from its skin's centre; a bounce that ends on another drum (mode C) aims at that drum's skin.
 func solve() -> void:
 	for d in drums:
 		d.arc_y = L.plat_h(d.land_t) + L.HALF
+		# The airborne Shift bridges the last gap, lifting the player to the landing.
+		if d.get("custom_dash", false):
+			d.arc_y -= 0.55
 		L.arcs.append(L.arc(d.t, d.arc_t, d.arc_y))
 		if d.mode == "A":
 			L.arcs.append({"ta": d.arc_t, "tb": d.land_t, "ya": d.arc_y, "vy": 0.0, "hover": true})
@@ -273,18 +304,22 @@ func update_motion(_delta: float) -> void:
 
 ## Drums on kicks (mode C's second drum too: it waits on the beat-3 kick); air dashes on the beat-3 kick.
 func anchors() -> Array:
-	return drums.map(func(d): return [d.t, "kick"]) + air_dashes.map(func(a): return [a.t, "kick"])
+	return drums.map(func(d): return [d.t, "kick"]) + air_dashes.filter(func(a): return not a.custom_jaw).map(func(a): return [a.t, "kick"])
 
 
 ## The drums throw the player by themselves (a press there only scores; with DRUM_PRESS it is needed); the air dashes
 ## are needed.
 func inputs() -> Array:
-	return air_dashes.map(func(a): return a.t) + cues().map(func(c): return c.t)
+	return air_dashes.filter(func(a): return not a.custom_jaw).map(func(a): return a.t) + cues().map(func(c): return c.t)
 
 
 ## A jump on every drum, with DRUM_PRESS (needed) or DRUM_CUES (it only scores, but counts as something to press).
 func cues() -> Array:
-	return drums.map(func(d): return {"t": d.t, "action": "jump"}) if DRUM_PRESS or DRUM_CUES != 0 else []
+	var out: Array = drums.map(func(d): return {"t": d.t, "action": "jump"}) if DRUM_PRESS or DRUM_CUES != 0 else []
+	for a in air_dashes:
+		if a.custom_jaw:
+			out.append({"t": a.t, "action": "dash"})
+	return out
 
 
 ## Prompts: the air dashes (needed), and a jump on every drum (optional: it only scores, unless DRUM_PRESS).
@@ -371,15 +406,27 @@ func after_step(_delta: float) -> void:
 			a.used = true
 			# glide to the platform's height (a press this late is there by the platform's edge, or it'd come in under it)
 			var edge: float = a.until - (L.LAND_EDGE_T if L.dash_press - a.t > LATE_DASH_T else 0.0)
-			L.player.hover(maxf(0.0, edge - L.now), L.plat_h(a.until) + L.HALF)
+			var floor_y: float = L.plat_h(a.until) + L.HALF
+			if a.custom_jaw:
+				# Reach above the first solid edge before entering it; otherwise even
+				# a valid late dash can be treated as passing below the platform.
+				var first_solid: float = a.until - L.LAND_EDGE_T
+				L.player.hover(maxf(0.01, first_solid - L.now - 0.018), floor_y + 0.15)
+			else:
+				L.player.hover(maxf(0.0, edge - L.now), floor_y)
 			L.judge(L.dash_press - a.t)
+
+
+func fallen() -> bool:
+	return air_dashes.any(func(a):
+		return a.custom_jaw and not a.used and L.now > a.t + L.WINDOW + 0.08 and L.now < a.until + 0.5)
 
 
 ## Drums throw by themselves, so falling short almost always means a missed air dash (or, with DRUM_PRESS, jump).
 func fail_reason() -> String:
 	var now: float = L.now
 	if air_dashes.any(func(a): return not a.used and now - a.t > 0.0 and now - a.t < 1.0):
-		return "Missed the air dash: dash (SHIFT) on beat 3 to reach the platform"
+		return "Missed the air dash: press SHIFT when the pillars close to reach the platform" if L.data.get("custom", false) else "Missed the air dash: dash (SHIFT) on beat 3 to reach the platform"
 	if DRUM_PRESS and drums.any(func(d): return not d.get("launched", false) and now - d.t > 0.0 and now - d.t < 1.5):
 		return "Missed a jump: these drums only bounce if you press SPACE on the kick"
 	return ""

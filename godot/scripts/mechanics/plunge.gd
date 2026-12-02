@@ -24,6 +24,9 @@ func edge_of(t: float, h: float) -> float:
 
 
 func plan_air() -> void:
+	if L.data.get("custom", false):
+		_plan_custom()
+		return
 	for st in L.terrace.filter(func(st): return st.kind == "plunge"):
 		var edge := edge_of(st.t, st.from - st.to)
 		plunges.append({"t": st.t, "edge": edge, "h": st.from - st.to, "pitch": st.pitch, "landed": false})
@@ -32,11 +35,41 @@ func plan_air() -> void:
 		L.busy_spans.append([edge - RUNUP, edge])
 
 
+## A charted soft landing belongs to a specific jump drum; skip it if that drum or its run-up was culled.
+func _plan_custom() -> void:
+	var drums = L.mechanic("drums")
+	if drums == null:
+		return
+	for row in L.data.get("rhythm_drops", []):
+		var land: float = row.t
+		var index: int = drums.drums.find_custom(func(d): return absf(float(row.drum) - d.t) < 0.002)
+		if index < 0:
+			continue
+		var drum: Dictionary = drums.drums[index]
+		var height := clampf(float(row.height), 0.8, 1.4)
+		var edge := edge_of(land, height)
+		var pad: float = drum.t - drum.pad
+		if edge < 0.5 or pad - land < 0.15 or pad - land > 0.50:
+			continue
+		var span := [edge - 0.14, pad]
+		if (L.air_spans + L.busy_spans + L.pits).any(func(s): return span[0] < s[1] + 0.04 and span[1] > s[0] - 0.04):
+			continue
+		plunges.append({"t": land, "edge": edge, "h": height, "landed": false, "drum": drum.t, "pad": pad})
+		L.pits.append([edge, land - 0.02])
+		L.air_spans.append([edge, land])
+		L.busy_spans.append(span)
+
+
 ## Flat ground before the edge and where the player lands.
 func plan_contacts() -> void:
 	for p in plunges:
-		L.contacts.append(p.edge - RUNUP)
-		L.contacts.append(p.edge - 0.25)
+		if p.has("drum"):
+			L.contacts.append(p.edge - 0.12)
+			L.contacts.append(lerpf(p.t, p.pad, 0.5))
+			L.contacts.append(p.pad)
+		else:
+			L.contacts.append(p.edge - RUNUP)
+			L.contacts.append(p.edge - 0.25)
 		L.contacts.append(p.t)
 		L.key_contacts.append(p.t)
 
@@ -54,6 +87,12 @@ func carve() -> void:
 		if not up.is_empty() and not down.is_empty() and not is_same(up, down):
 			down.base = up.top - p.h
 			down.top = down.base
+			if p.has("drum"):
+				var drum: Dictionary = L.seg_at(p.drum)
+				if drum.has("drum"):
+					drum.base = down.base - drum.drum.back_h
+					drum.top = drum.base
+					drum.still = true
 
 
 ## The perfect path: off the edge at rest, falling onto the lower terrace on the note.
@@ -63,13 +102,14 @@ func solve() -> void:
 
 
 func anchors() -> Array:
-	return plunges.map(func(p): return [p.t, "lead"])
+	return plunges.map(func(p): return [p.t, "g_plunge" if p.has("drum") else "lead"])
 
 
 ## Landed: dust and a jolt as deep as the drop (the jelly squashes by itself, as hard as it lands).
 func after_step(_delta: float) -> void:
 	for p in plunges:
-		if p.landed or L.now < p.edge or not L.player.grounded:
+		var landing_time: float = p.t - 0.06 if p.has("drum") else p.edge
+		if p.landed or L.now < landing_time or not L.player.grounded:
 			continue
 		p.landed = true
 		p.landed_t = L.now
