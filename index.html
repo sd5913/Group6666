@@ -9,11 +9,11 @@
   <link rel="stylesheet" href="tavern.css?v=record-preview">
   <script src="slime-pub-cover.js?v=1" defer></script>
   <script src="record-cover.js?v=1" defer></script>
-  <script src="record-preview.js?v=1" defer></script>
-  <script src="tavern-ui.js?v=tavern-stories" defer></script>
+  <script src="record-preview.js?v=mandatory-jaws" defer></script>
+  <script src="tavern-ui.js?v=mandatory-jaws" defer></script>
 </head>
 <body>
-  <iframe id="game" class="game" src="midi-runner.html?v=blank-record-2" title="Slime Pub game" inert aria-hidden="true"></iframe>
+  <iframe id="game" class="game" src="midi-runner.html?v=hearts-and-tap" title="Slime Pub game" inert aria-hidden="true"></iframe>
   <main id="home" class="home">
     <div class="home-stage">
       <canvas id="home-art" width="480" height="270" aria-hidden="true"></canvas>
@@ -92,7 +92,7 @@
           <p>The analyzer finds the tempo, bar boundaries and note onsets across the song, then transcribes drum hits, bass and melody into MIDI tracks.</p>
           <dl>
             <dt>Kick and bass</dt><dd>Low hits become drum pads in sparse sections or slam pads in fuller sections.</dd>
-            <dt>Clap and snare</dt><dd>Backbeats become dash walls or closing pillars. Strong claps or snares in fuller sections can add a closing pillar or turn a wall on the same hit into one, as long as there is space. Both use Shift. Closing pillars squeeze from above and below.</dd>
+            <dt>Clap and snare</dt><dd>Short claps and snares can become closing pillars, even in sparse sections. A wall on the same hit can become a closing pillar if there is room. Strong hits can also become dash walls or closing pillars in fuller sections. Dash with Shift on the closing pillar's beat or lose one life. The planner leaves at least 0.47 seconds between a closing pillar and another Shift obstacle.</dd>
             <dt>Melody</dt><dd>Short notes can become step platforms. Notes lasting six sixteenths or more can become glide ribbons.</dd>
             <dt>Spacing</dt><dd>Similar bars share a candidate pattern. Obstacles use onsets detected in that bar, with room for jumps, landings and dash cooldown. Fuller bars can add a strong accent when there is space.</dd>
             <dt>Terrain</dt><dd>Melody shapes the base elevation. Low-frequency energy and short kick pulses drive the animated columns throughout the generated course.</dd>

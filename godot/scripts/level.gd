@@ -101,7 +101,7 @@ var LIVES := 3                 # lives per level: losing one carries on from the
 var RESUME_FREEZE := 2.0       # carrying on: everything stands still this many beats (3, 2) before the count-in's last (1)
 var CHECKPOINT_LEAD := 1.0     # a checkpoint is at least this many beats before the next thing to do after it
 var CHECKPOINT_MIN_GAIN := 1.0 # a star only saves if it moves the checkpoint on by at least this many beats
-var DEV_KEYS := 1              # P (autoplay), T (tune mode), 1-9 (choose a level), Tab (event labels), F3 (timing in ms), F2
+var DEV_KEYS := 1              # Shift+P (autoplay), T (tune mode), 1-9 (choose a level), Tab (event labels), F3 (timing in ms), F2
 							   # (the pixel look) work (0: off); only ever in the editor's binary (core/dev.gd)
 var REST_SPANS := ""           # song stretches every mechanic keeps clear of, each with a star (a checkpoint): "26.8-28.5"
 var REST_BEAT := 0             # nothing to do on this beat of every bar (+-0.2 s), where the song sinks back (0: none)
@@ -565,7 +565,7 @@ func _setup_input() -> void:
 	_add_action("dash", [KEY_SHIFT])  # (either Shift; J and K no longer)
 	_add_action("down", [KEY_S, KEY_DOWN])
 	_add_action("restart", [KEY_R])
-	_add_action("autoplay", [KEY_P])
+	_add_action("autoplay", [KEY_P], true)
 	_add_action("labels", [KEY_TAB])
 
 
@@ -590,13 +590,14 @@ func player_setting(key: String) -> float:
 	return v
 
 
-func _add_action(action: String, keys: Array) -> void:
+func _add_action(action: String, keys: Array, with_shift := false) -> void:
 	if InputMap.has_action(action):
 		return
 	InputMap.add_action(action)
 	for k in keys:
 		var ev := InputEventKey.new()
 		ev.keycode = k
+		ev.shift_pressed = with_shift
 		InputMap.action_add_event(action, ev)
 
 
@@ -658,6 +659,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == "tune":  # the tune mode takes every key
 		tune.handle(event)
 		return
+	if state in ["play", "tutorial", "countdown"] and (
+		event.is_action_pressed("jump") or event.is_action_pressed("dash") or event.is_action_pressed("down")
+	):
+		sfx.play("input_tap")
 	var dev := dev_on
 	if dev and key != null and key.pressed and not key.echo and key.keycode == KEY_T and state in ["ready", "countdown", "play"]:
 		tune.enter()

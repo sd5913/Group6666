@@ -24,7 +24,7 @@ func _ready() -> void:
 	_pause = _button("", 46)
 	_pause.name = "PauseButton"
 	_pause.focus_mode = Control.FOCUS_NONE
-	_pause.tooltip_text = "Pause (Esc)"
+	_pause.tooltip_text = "Pause (P / Esc)"
 	_pause.icon = _pause_icon()
 	_pause.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause.pressed.connect(_open)
@@ -75,7 +75,10 @@ func _process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.keycode != KEY_ESCAPE:
+	if key == null or not key.pressed or key.echo:
+		return
+	var plain_p := key.keycode == KEY_P and not (key.shift_pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed)
+	if key.keycode != KEY_ESCAPE and not plain_p:
 		return
 	if _paused_here:
 		get_viewport().set_input_as_handled()

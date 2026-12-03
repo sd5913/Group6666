@@ -264,7 +264,7 @@
       return;
     }
     if (!worker) {
-      worker = new Worker('analyzer/worker.js?v=5', { type: 'module' });
+      worker = new Worker('analyzer/worker.js?v=mandatory-jaws', { type: 'module' });
       worker.onerror = event => { worker = null; blankFail('The song could not be analyzed: ' + (event.message || 'worker error')); };
     }
     worker.onmessage = event => {

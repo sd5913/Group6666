@@ -27,6 +27,7 @@ export const PLAN = {
   second: [0, 1, 2],       // a second layer's presses per bar on top
   climaxJaws: 2,           // the final full part: this many more presses a bar on the claps still free (jaws)
   dashGap: 0.4,            // seconds between two dashes at least (the dash's cooldown and a little)
+  jawDashGap: 0.47,        // 0.30 s dash cooldown + 0.16 s late window + room for millisecond rounding
   floor: 0.3,              // weaker onsets don't count (0..1)
   longSteps: 6,            // a melody note this many 16ths or longer is a glide
   teachBars: 2,            // a mechanic's first bars, with 1 press each
@@ -66,7 +67,7 @@ export function barLayers(drums, lead, bass, bars) {
   const kickR = new Set(drums.kick.map((h) => h.r));
   for (const h of drums.kick) put('low', h.r, { v: h.v, dev: h.dev });
   for (const q of bass) if (!kickR.has(q.r) && !kickR.has(q.r - 1) && !kickR.has(q.r + 1)) put('low', q.r, { v: 0.4, dev: q.dev });
-  for (const h of drums.clap) put('back', h.r, { v: h.v, dev: h.dev });
+  for (const h of drums.clap) put('back', h.r, { v: h.v, dev: h.dev, short: h.short });
   for (const q of lead) put('mel', q.r, { v: Math.min(1, 0.5 + 0.06 * q.len), len: q.len, midi: q.midi, dev: q.dev });
   return out;
 }
@@ -187,7 +188,10 @@ export function planLevel({ drums, lead, bass, bars, tier, phraseStarts, beat, s
   const blocker = (mech, t, len, list) => {
     const me = { mech, t, ...span(mech, t, len) };
     for (const p of list) {
-      if (DASH.has(mech) && DASH.has(p.mech) && Math.abs(t - p.t) < PLAN.dashGap) return p;
+      if (DASH.has(mech) && DASH.has(p.mech)) {
+        const gap = mech === 'jaws' || p.mech === 'jaws' ? PLAN.jawDashGap : PLAN.dashGap;
+        if (Math.abs(t - p.t) < gap) return p;
+      }
       if (p.mech === mech && Math.abs(t - p.t) < RM[mech].gap - 1e-6) return p;
       if (mech === 'jaws') { if (p.mech !== 'jaws' && overJaw(t, p)) return p; }
       else if (p.mech === 'jaws') { if (overJaw(p.t, me)) return p; }
@@ -310,16 +314,17 @@ export function planLevel({ drums, lead, bass, bars, tier, phraseStarts, beat, s
       if (putLocal(b, layer, s, mech)) break;
     }
   }
-  // Give closing pillars a share of backbeats in full sections. A wall on the
-  // same clap can become a jaw while keeping the player's Shift timing.
+  // Prefer short claps and snares for closing pillars, even in a sparse bar.
+  // A wall on the same hit can become a jaw while keeping the player's Shift timing.
   for (let b = 0; b < bars; b++) {
-    if (tierOf(b) === 0 || placed.some(p => p.mech === 'jaws' && Math.abs(p.bar - b) < PLAN.jawSpacingBars)) continue;
-    const accents = [...lay[b].back].filter(([, note]) => note.v >= PLAN.jawAccent)
-      .sort((a, b) => b[1].v - a[1].v || a[0] - b[0]);
+    if (placed.some(p => p.mech === 'jaws' && Math.abs(p.bar - b) < PLAN.jawSpacingBars)) continue;
+    const full = tierOf(b) > 0;
+    const accents = [...lay[b].back].filter(([, note]) => note.short || (full && note.v >= PLAN.jawAccent))
+      .sort((a, b) => Number(Boolean(b[1].short)) - Number(Boolean(a[1].short)) || b[1].v - a[1].v || a[0] - b[0]);
     const hasWall = placed.some(p => p.bar === b && p.mech === 'walls');
-    for (const [s] of accents) {
+    for (const [s, note] of accents) {
       const wallIndex = placed.findIndex(p => p.bar === b && p.s === s && p.mech === 'walls');
-      if (wallIndex === -1 && hasWall) continue;
+      if (!note.short && wallIndex === -1 && hasWall) continue;
       const pick = localPick(b, 'back', s, 'jaws');
       if (!pick) continue;
       const remaining = wallIndex === -1 ? placed : placed.filter((_, i) => i !== wallIndex);

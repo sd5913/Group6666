@@ -2,7 +2,7 @@
 // The page (tavern-ui.js) sends the decoded song once as {type: 'analyze', channels, sampleRate, opts}; it gets
 // 'progress' messages and one 'done' with the level's three files as text and the song as WAV bytes, which it hands to
 // the game (protocol: godot/scripts/custom_inbox.gd), or one 'error'.
-import { analyze } from './analyze.js?v=5';
+import { analyze } from './analyze.js?v=mandatory-jaws';
 import { encodeWav } from './wav.js';
 
 self.onmessage = (e) => {

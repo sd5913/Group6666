@@ -6,7 +6,7 @@
     { id: 'g_drums', label: 'Drum pad', color: '#f4ac7d', key: 'Space · Jump' },
     { id: 'g_slam', label: 'Slam pad', color: '#f189a0', key: 'S or ↓ · Slam' },
     { id: 'g_walls', label: 'Dash wall', color: '#91dfd9', key: 'Shift · Dash' },
-    { id: 'g_jaws', label: 'Closing pillars', color: '#c8a6f0', key: 'Shift · Dash' },
+    { id: 'g_jaws', label: 'Closing pillars', color: '#c8a6f0', key: 'Shift · Dash · Miss costs 1 life' },
     { id: 'g_steps', label: 'Step platform', color: '#f2c17e', key: 'Space · Jump' },
     { id: 'g_glide', label: 'Glide ribbon', color: '#e6a4eb', key: 'Space · Hold, then release' },
   ];

@@ -6,6 +6,7 @@ extends Node
 ##   judge_perfect, judge_good, judge_miss   every judgement (level.judge / level.miss), whatever was pressed: two
 ##                                           notes up like a coin, one note, a low puff; the notes on the level's key
 ##   star                                    a star taken: three notes up the key's chord
+##   input_tap                               a short electronic blip on a manual gameplay key press
 ##   shatter      a thing the player smashes (walls, pillars, blocks, launched walls, jaws, a ribbon's end block run
 ##                into), louder the harder it bursts
 ##   crumble      a thing falling apart by itself (a ribbon's end block, treads, slam pads, hanging columns)
@@ -16,8 +17,8 @@ extends Node
 ##                triangle with a breath of noise, 10 ms in, 0.12 s long
 ##   flute_tick   landing on a flute without SPACE: a soft muted tick (as quiet as a crumble, TRIM_DB under it)
 ##   3a: a short rising whoosh as the player enters a boost bar.
-## They take turns on a few players, so they may overlap; one sound plays at most once in REPEAT_T (a string of things
-## crumbling doesn't blur into a roar). Only while the run is on (not in the tune mode).
+## They take turns on a few players, so they may overlap; world sounds are spaced by REPEAT_T so a string of things
+## crumbling doesn't blur into a roar. Key taps follow actual press events, even while the tutorial clock is stopped.
 ## However loud their settings, the sounds playing together peak at least SFX_UNDER_DB under the music's loudness right
 ## then (data/levels/levelN_rms.json, made by tools/music_rms.py: the RMS over half a second around each moment). Half
 ## of that room is the judgements' and stars', half the other sounds', each half shared by the sounds of its kind still
@@ -46,9 +47,9 @@ const KIND := {                 # which volume setting each sound goes by
 	"shatter": "break", "crumble": "crumble",
 	"slam_hit": "move", "plunge_land": "move", "drum_bounce": "move", "spring": "move", "flip": "move", "star": "move",
 	"block_drop": "move", "flute": "move", "flute_tick": "crumble",
-	"wall_hold": "bump", "launch_hit": "bump",
+	"wall_hold": "bump", "launch_hit": "bump", "input_tap": "move",
 }
-const TRIM_DB := {"block_drop": -4.0, "flute": 1.5, "flute_tick": -10.0}  # a sound this much under (over) its kind's setting
+const TRIM_DB := {"block_drop": -4.0, "flute": 1.5, "flute_tick": -10.0, "input_tap": -4.0}
 const NOTE_NAMES := {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 var BOOST_SOUND_DB := -12.0    # how loud the speed-up whoosh is (-80: off)
@@ -134,17 +135,19 @@ func step() -> void:
 ## Play sound `name` now, `power` as loud (1 as usual; its volume goes with it), `tone` picking a variant (drums: 0 /
 ## 1 / 2; flip: 0 up, 1 down; flute: the MIDI note).
 func play(name: String, power := 1.0, tone := 0) -> void:
-	if SFX_DB <= -79.0 or (L.state != "play" and L.state != "tutorial"):
+	var input_tap := name == "input_tap"
+	if SFX_DB <= -79.0 or (L.state not in ["play", "tutorial"] and not (input_tap and L.state == "countdown")):
 		return
 	var now: float = L.now
-	var last: float = _last.get(name, -INF)
-	if now >= last and now - last < REPEAT_T:
-		if record:
-			skipped.append([now, _key(name, tone)])
-		return
-	_last[name] = now
+	if not input_tap:
+		var last: float = _last.get(name, -INF)
+		if now >= last and now - last < REPEAT_T:
+			if record:
+				skipped.append([now, _key(name, tone)])
+			return
+		_last[name] = now
 	var db: float = SFX_DB + kind_db(name) + TRIM_DB.get(name, 0.0) + linear_to_db(clampf(power, 0.05, 2.0))
-	if L.state == "tutorial":  # (no music yet to keep under)
+	if L.state != "play":  # no music yet to keep under
 		db += SFX_TUTORIAL_DB
 	elif not _rms.is_empty():  # (all of them together well under the music playing now)
 		_sounding = _sounding.filter(func(s): return s[1] > now and s[0] <= now)
@@ -159,7 +162,7 @@ func play(name: String, power := 1.0, tone := 0) -> void:
 			if s[4] == flute and (flute or s[3] == judge):
 				room -= left
 		room = minf(room, hard)
-		if judge or flute:  # (always heard, however little room)
+		if judge or flute or input_tap:  # keep feedback audible, even when the music is quiet
 			db = minf(db, maxf(JUDGE_FLOOR_DB, linear_to_db(maxf(room, 1e-9) / PEAK)))
 		elif room < 0.1 * db_to_linear(db) * PEAK:  # (it would hardly be heard)
 			if record:
@@ -229,6 +232,9 @@ func _voices(name: String, tone: int) -> Array:
 			return [v("square", 0.0, 0.08, hz(root + 7), hz(root + 7), 0.5, 1.4)]
 		"judge_miss":  # a low puff
 			return [v("noise", 0.0, 0.12, 1500.0, 500.0, 0.6, 2.0, 0.25, 0.5), v("square", 0.0, 0.09, 110.0, 65.0, 0.3, 1.8)]
+		"input_tap":
+			return [v("tri", 0.0, 0.045, 880.0, 570.0, 0.85, 1.4),
+				v("square", 0.0, 0.02, 1400.0, 920.0, 0.15, 1.6, 0.25, 0.5)]
 		"star":  # up the key's chord, an octave up
 			return [v("square", 0.0, 0.07, hz(root + 12), hz(root + 12), 0.45, 0.8),
 				v("square", 0.06, 0.07, hz(root + 12 + third), hz(root + 12 + third), 0.45, 0.8),

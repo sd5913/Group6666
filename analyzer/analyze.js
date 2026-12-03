@@ -12,10 +12,10 @@
 //   layout      plan.js: bars that sound alike get one layout; each group's lead layer (low end, backbeat, melody) picks
 //               the mechanics and their notes (per-mechanic tracks in _midi.json, named in the level's "tuning")
 
-import { planLevel } from './plan.js?v=5';
+import { planLevel } from './plan.js?v=mandatory-jaws';
 import { stft, decimate, resample, smallMedian, movingMedian, movingMean, percentile, interpAt, peaks } from './dsp.js';
 
-export const VERSION = 5;
+export const VERSION = 6;
 export const SR = 22050, NFFT = 2048, HOP = 256, FPS = SR / HOP;
 const BIN_HZ = SR / NFFT;
 const LOUD_DT = 1 / 32;
@@ -91,6 +91,7 @@ export function analyze(channels, sampleRate, opts = {}, progress = () => {}) {
   const beat = 60 / bpm, bar = 4 * beat, step = bar / 16;
   const pkAll = onsetPeaks(sep.all, { floor: 0.5, mul: 1.5 });
   const pkDrum = { kick: onsetPeaks(sep.kick, CAL.kick), clap: onsetPeaks(sep.snare, CAL.clap), hat: onsetPeaks(sep.hat, CAL.hat) };
+  for (const hit of pkDrum.clap) hit.short = isShortClap(hit.t, sep.snareEnergy);
   const pkGrid = [...pkDrum.kick, ...pkDrum.clap, ...pkDrum.hat, ...pkAll];
   const grid = gridPhase(pkGrid, tempo.phase + CAL.lag, beat);
   // the tempo as played: level time (where the beat is constant) from song time and back
@@ -407,6 +408,7 @@ function hpssAndFlux(S, frames, bins) {
   const [m0, m1] = band(150, 4000), [l0, l1] = band(40, 250);
   const Lh = new Float32Array(frames * HB);
   const out = { kick: new Float32Array(frames), snare: new Float32Array(frames), hat: new Float32Array(frames),
+    snareEnergy: new Float32Array(frames),
     all: new Float32Array(frames), harm: new Float32Array(frames), bassOn: new Float32Array(frames) };
   let prevP = new Float32Array(bins), prevA = new Float32Array(bins), prevH = new Float32Array(HB);
   let curP = new Float32Array(bins), curA = new Float32Array(bins);
@@ -422,6 +424,9 @@ function hpssAndFlux(S, frames, bins) {
       curP[b] = Math.log1p(G * s * (1 - mh));
     }
     for (let b = HB; b < bins; b++) curP[b] = curA[b];
+    let snareEnergy = 0;
+    for (let b = s0; b <= s1; b++) snareEnergy += curP[b];
+    out.snareEnergy[k] = snareEnergy / (s1 - s0 + 1);
     if (k > 0) {
       const flux = (cur, prev, lo, hi, wide) => {
         let s = 0;
@@ -641,13 +646,25 @@ function onsetPeaks(env, { floor, mul }) {
   return peaks(env, (k) => Math.max(floor * p95, mul * med[k]), 3).map(({ p, v }) => ({ t: p / FPS + CAL.lag, v: v / p95 }));
 }
 
+// A clap has a fast rise in the mid-band percussive energy and a short tail.
+// Checking the energy as well as its rise keeps sustained sounds out of this class.
+function isShortClap(t, energy) {
+  if (t < 0.11 || (t + 0.18) * FPS >= energy.length) return false;
+  const average = (a, b) => meanRange(energy, (t + a) * FPS, (t + b) * FPS);
+  const before = average(-0.11, -0.055);
+  const attack = average(-0.015, 0.055);
+  const tail = average(0.105, 0.18);
+  const rise = attack - before;
+  return rise > Math.max(0.02, before * 0.25) && tail - before <= rise * 0.5;
+}
+
 // Onset peaks to 16th steps: one hit per step (the strongest), v scaled to 0..1 by the 90th percentile of the hits.
 function snapHits(pk, rOf, step) {
   const byR = new Map();
   for (const h of pk) {
     const rf = rOf(h.t), r = Math.round(rf);
     if (Math.abs(rf - r) > CAL.snap) continue;
-    if (!byR.has(r) || byR.get(r).v < h.v) byR.set(r, { r, v: h.v, dev: (rf - r) * step });
+    if (!byR.has(r) || byR.get(r).v < h.v) byR.set(r, { r, v: h.v, dev: (rf - r) * step, short: h.short });
   }
   const hits = [...byR.values()].sort((a, b) => a.r - b.r);
   const p90 = percentile(hits.map((h) => h.v), 90) || 1;
