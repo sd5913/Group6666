@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Title, the lives left (a row of little squares under it), streak, centre messages (start / countdown / fail / win),
+## Title, the lives left (a row of pixel hearts under it), streak, centre messages (start / countdown / fail / win),
 ## the judgement popup, the speed changes on their own line under it (SPEED UP / SLOW DOWN), the input hints and the
 ## progress bar along the top.
 ## The lettering is Upheaval (Brian Kent's free pixel font; upheaval.txt stays next to it), drawn without smoothing. Its
@@ -17,6 +17,20 @@ const TITLE_CLEAR := 60.0       # the streak's room from the window's side and i
 const SMALL_SIZE := 30.0        # a size in the layout under this is the small lettering: the title, the streak, the hints
 const KeyLabel := preload("res://scripts/view/key_label.gd")
 const Dev := preload("res://scripts/core/dev.gd")
+const HEART_ROWS := [
+	".ooo...ooo.",
+	"ohhho.oxxxo",
+	"ohhxxoxxxxo",
+	"oxxxxxxxxxo",
+	"oxxxxxxxxso",
+	".oxxxxxsso.",
+	"..oxxxsso..",
+	"...oxsso...",
+	"....oso....",
+	".....o.....",
+]
+const HEART_FULL := {"o": Color("#231422"), "h": Color("#ffd5d9"), "x": Color("#f47196"), "s": Color("#c73d69")}
+const HEART_EMPTY := {"o": Color("#a5778d"), "h": Color("#392537"), "x": Color("#392537"), "s": Color("#392537")}
 
 var L
 var font: FontFile
@@ -31,8 +45,9 @@ var count: Label
 var hint: RichTextLabel
 var progress: ColorRect
 var bar_bg: ColorRect
-var life_fills: Array = []      # one inner square per life: the level's colour while it is left, empty once lost
-var life_edges: Array = []
+var life_hearts: Array[TextureRect] = []
+var _full_heart: ImageTexture
+var _empty_heart: ImageTexture
 var popup_left := 0.0
 var last_mult := 1.0
 var _fits: Array = []           # {ls, size (in the layout, canvas units), lo, hi (multiples of FONT_PX), k (now)}
@@ -265,26 +280,27 @@ func setup(tips: Array) -> void:
 	progress.color = Color(1.0, 0.45, 0.35)
 	progress.size = Vector2(0, 6)
 	add_child(progress)
-	# lives: a dark outlined square each (about five art pixels wide), filled while the life is left, hollow once lost
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	frame.border_color = Color(0.1, 0.1, 0.14, 0.75)
-	frame.set_border_width_all(4)
+	_full_heart = _heart_texture(HEART_FULL)
+	_empty_heart = _heart_texture(HEART_EMPTY)
 	for i in int(L.LIVES):
-		var edge := Panel.new()
-		edge.add_theme_stylebox_override("panel", frame)
-		edge.position = Vector2(22.0 + i * 30.0, 56.0)
-		edge.size = Vector2(22.0, 22.0)
-		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(edge)
-		life_edges.append(edge)
-		var fill := ColorRect.new()
-		fill.position = Vector2(4.0, 4.0)
-		fill.size = Vector2(14.0, 14.0)
-		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		edge.add_child(fill)
-		life_fills.append(fill)
+		var heart := TextureRect.new()
+		heart.position = Vector2(22.0 + i * 30.0, 56.0)
+		heart.size = Vector2(_full_heart.get_size()) * 2.0
+		heart.texture = _full_heart
+		heart.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		heart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(heart)
+		life_hearts.append(heart)
 	_refit(_px_scale())
+
+
+static func _heart_texture(palette: Dictionary) -> ImageTexture:
+	var image := Image.create_empty(HEART_ROWS[0].length(), HEART_ROWS.size(), false, Image.FORMAT_RGBA8)
+	for y in HEART_ROWS.size():
+		var row: String = HEART_ROWS[y]
+		for x in row.length():
+			image.set_pixel(x, y, palette.get(row[x], Color.TRANSPARENT))
+	return ImageTexture.create_from_image(image)
 
 
 func say(text: String) -> void:
@@ -319,7 +335,7 @@ func update(delta: float) -> void:
 	score.text = "%sStreak x%d   Best x%d" % ["Autoplay   " if _autoplay_shows() else "", L.streak, L.best_streak]
 	# (the title card and the tutorial alone: no top bar, no hints)
 	var bare: bool = L.state == "title" or L.state == "tutorial" or (L.state == "ready" and L.tutorial != null)
-	for c in [title, score, hint, progress, bar_bg, speed_label] + life_edges:
+	for c in [title, score, hint, progress, bar_bg, speed_label]:
 		c.visible = not bare
 	if L.state == "countdown":  # (carrying on, the beats it stands still count too: 3, 2 while still, 1 running)
 		var n := int(ceil((L.countdown_to - L.now + L.freeze_left) / L.beat - 0.001))
@@ -327,8 +343,12 @@ func update(delta: float) -> void:
 		count.text = str(n) if n > 0 and n <= 3 else ""  # (a longer run-up just runs: it is always 3, 2, 1)
 	else:
 		count.text = ""
-	for i in life_fills.size():
-		life_fills[i].color = L.theme_color if i < L.lives else Color(0.0, 0.0, 0.0, 0.0)
+	for i in life_hearts.size():
+		var heart := life_hearts[i]
+		var texture := _full_heart if i < L.lives else _empty_heart
+		if heart.texture != texture:
+			heart.texture = texture
+		heart.visible = not bare
 	var vp := get_viewport().get_visible_rect().size
 	progress.size = Vector2(vp.x * clampf(L.now / L.data.dur, 0.0, 1.0), 6.0)
 	if popup_left > 0.0:

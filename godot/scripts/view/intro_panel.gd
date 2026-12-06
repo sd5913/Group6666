@@ -266,8 +266,8 @@ func _layout() -> void:
 	# up and down: in the middle of the room between the lives row and the hints (closer together where it hasn't that
 	# room as it is); still without it, just under the lives row (over the hints), but in the window
 	var top: float = HUD_CLEAR + _unit
-	if not hud.life_edges.is_empty():
-		top += hud.life_edges[0].position.y + hud.life_edges[0].size.y
+	if not hud.life_hearts.is_empty():
+		top += hud.life_hearts[0].position.y + hud.life_hearts[0].size.y
 	_hint_lines = hud.hint.get_line_count() if hud.hint.visible and hud.hint.text != "" else 0
 	var hints_h: float = float(hud.hint.get_content_height()) if _hint_lines > 0 else 0.0
 	var bottom: float = vp.y + hud.hint.offset_bottom - hints_h - HUD_CLEAR - _unit

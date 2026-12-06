@@ -31,6 +31,7 @@ const Draw := preload("res://scripts/view/draw.gd")
 const Mechanic := preload("res://scripts/mechanics/mechanic.gd")
 const Pillars := preload("res://scripts/view/pillars.gd")
 const CameraRig := preload("res://scripts/view/camera_rig.gd")
+const PauseMenu := preload("res://scripts/view/pause_menu.gd")
 const Hud := preload("res://scripts/view/hud.gd")
 const Dev := preload("res://scripts/core/dev.gd")
 const EVENT_LABELS := "res://scripts/view/event_labels.gd"  # (developer only: loaded by path, and left out of the export)
@@ -100,7 +101,7 @@ var LIVES := 3                 # lives per level: losing one carries on from the
 var RESUME_FREEZE := 2.0       # carrying on: everything stands still this many beats (3, 2) before the count-in's last (1)
 var CHECKPOINT_LEAD := 1.0     # a checkpoint is at least this many beats before the next thing to do after it
 var CHECKPOINT_MIN_GAIN := 1.0 # a star only saves if it moves the checkpoint on by at least this many beats
-var DEV_KEYS := 1              # P (autoplay), T (tune mode), 1-9 (choose a level), Tab (event labels), F3 (timing in ms), F2
+var DEV_KEYS := 1              # Shift+P (autoplay), T (tune mode), 1-9 (choose a level), Tab (event labels), F3 (timing in ms), F2
 							   # (the pixel look) work (0: off); only ever in the editor's binary (core/dev.gd)
 var REST_SPANS := ""           # song stretches every mechanic keeps clear of, each with a star (a checkpoint): "26.8-28.5"
 var REST_BEAT := 0             # nothing to do on this beat of every bar (+-0.2 s), where the song sinks back (0: none)
@@ -303,6 +304,13 @@ func _ready() -> void:
 	_setup_player()
 	hud.setup(_tips())
 	_setup_audio()
+	var pause_menu := PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	pause_menu.font = hud.font_or_default()
+	pause_menu.can_open = _can_pause
+	pause_menu.resumed.connect(_sync_held_jump)
+	pause_menu.tavern_requested.connect(_return_to_tavern)
+	add_child(pause_menu)
 	now = t_start
 	player.global_position = Vector3(track.x_at(now), ground_h(now) + (mech_lift if tutorial != null else 0.0) + HALF + 0.05, 0.0)
 	if RunState.level == int(data.level):
@@ -557,7 +565,7 @@ func _setup_input() -> void:
 	_add_action("dash", [KEY_SHIFT])  # (either Shift; J and K no longer)
 	_add_action("down", [KEY_S, KEY_DOWN])
 	_add_action("restart", [KEY_R])
-	_add_action("autoplay", [KEY_P])
+	_add_action("autoplay", [KEY_P], true)
 	_add_action("labels", [KEY_TAB])
 
 
@@ -582,13 +590,14 @@ func player_setting(key: String) -> float:
 	return v
 
 
-func _add_action(action: String, keys: Array) -> void:
+func _add_action(action: String, keys: Array, with_shift := false) -> void:
 	if InputMap.has_action(action):
 		return
 	InputMap.add_action(action)
 	for k in keys:
 		var ev := InputEventKey.new()
 		ev.keycode = k
+		ev.shift_pressed = with_shift
 		InputMap.action_add_event(action, ev)
 
 
@@ -625,6 +634,24 @@ func _next_level() -> void:
 		_go_to_level(n)
 
 
+func _can_pause() -> bool:
+	return get_tree().current_scene == self and Iris.current == null and _end_left <= 0.0 and state != "tune"
+
+
+func _sync_held_jump() -> void:
+	jump_held = jump_held and Input.is_action_pressed("jump")
+
+
+func _return_to_tavern() -> void:
+	_continuing = false
+	audio.stop()
+	RunState.clear()
+	if state == "win" and not data.get("custom", false):
+		MenuProgress.advance_from(int(data.level))
+	process_mode = Node.PROCESS_MODE_DISABLED
+	Iris.start(get_tree(), "res://scenes/tavern.tscn", iris_spot)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _end_left > 0.0:  # (on its way to the end screen)
 		return
@@ -632,6 +659,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if state == "tune":  # the tune mode takes every key
 		tune.handle(event)
 		return
+	if state in ["play", "tutorial", "countdown"] and (
+		event.is_action_pressed("jump") or event.is_action_pressed("dash") or event.is_action_pressed("down")
+	):
+		sfx.play("input_tap")
 	var dev := dev_on
 	if dev and key != null and key.pressed and not key.echo and key.keycode == KEY_T and state in ["ready", "countdown", "play"]:
 		tune.enter()
@@ -1709,7 +1740,7 @@ func _fail(reason: String) -> void:
 		RunState.stars_taken = taken_stars.duplicate()
 		RunState.best_streak = best_streak
 		_say_after("Failed\n%s\n\n%s" % [reason, _lives_left()], 0.4 if burst else 0.0)
-		get_tree().create_timer(1.4).timeout.connect(_continue)
+		get_tree().create_timer(1.4, false).timeout.connect(_continue)
 		return
 	RunState.clear()
 	_say_after("Failed\n%s\nBest streak x%d\n\nPress SPACE or R to try again" % [reason, best_streak], 0.4 if burst else 0.0)

@@ -62,8 +62,9 @@ func _place_times(ts: Array) -> void:
 		var node := Draw.mesh(self, sphere, mat, pos)
 		var s := {"t": t, "track": snap(t)[1], "rest": e[1], "pos": pos, "node": node, "got": false, "passed": false,
 			"saved": false, "passed_t": -INF, "spent": false}
-		# its stand: a base on the ground right under it, or (well above the ground) a plate floating under it
-		s.on_ground = pos.y - L.plat_h(t) < 1.6
+		# Keep the original height above the surface when a visualizer pillar moves.
+		s.ground_offset = pos.y - L.plat_h(t)
+		s.on_ground = L.up_at(t) > 0.0 and not L.in_pit(t) and s.ground_offset < 1.6
 		var box := BoxMesh.new()
 		box.size = Vector3(0.62, 0.2, 0.62) if s.on_ground else Vector3(0.56, 0.15, 0.56)
 		s.stand_mat = Draw.mat(STAND_GREEN, STAND_GREEN, 0.2)
@@ -139,15 +140,17 @@ func anchors() -> Array:
 func update_motion(delta: float) -> void:
 	var treble: float = L.band_at(L.now, 10)
 	for s in stars:
+		var floor_y: float = L.support_at(s.t, s.pos.x) if s.on_ground else 0.0
 		if not s.got:
 			s.node.scale = Vector3.ONE * (1.0 + 0.5 * treble)
-			s.node.position.y = s.pos.y + 0.15 * treble
+			var height: float = floor_y + s.ground_offset if s.on_ground else s.pos.y
+			s.node.position.y = height + 0.15 * treble
 			s.node.rotate_y(delta * 3.0)
 		var age: float = L.now - s.passed_t if s.passed else -1.0
 		s.stand.visible = age < STAND_FADE and not s.spent
 		if not s.stand.visible:
 			continue
-		var y: float = L.plat_h(s.t) + 0.1 if s.on_ground else s.pos.y - 0.45
+		var y: float = floor_y + 0.1 if s.on_ground else s.pos.y - 0.45
 		s.stand.position = Vector3(s.pos.x, y, 0.0)
 		s.stand_mat.emission_energy_multiplier = (0.6 + 2.5 * exp(-age * 4.0)) if s.saved and age >= 0.0 else 0.2
 		s.stand_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if age > 0.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
@@ -156,17 +159,18 @@ func update_motion(delta: float) -> void:
 
 ## Generous vertically: the visualizer bars may have lifted the player a little. Past a star: a checkpoint (maybe).
 func after_step(_delta: float) -> void:
+	var player_t: float = L.player_t()
 	for s in stars:
 		if not s.passed and L.player.position.x >= s.pos.x:
 			s.passed = true
 			s.passed_t = L.now
 			s.saved = L.set_checkpoint(s.t)
-		if not s.got and absf(L.now - s.t) < 0.2 and absf(L.player.global_position.y - s.pos.y) < 1.8:
+		if not s.got and absf(player_t - s.t) < 0.2 and absf(L.player.global_position.y - s.node.position.y) < 1.8:
 			s.got = true
 			s.node.visible = false
 			L.stats.stars += 1
 			L.taken_stars.append(s.t)
-			Draw.burst(L, s.pos, mat, 10)
+			Draw.burst(L, s.node.position, mat, 10)
 			L.sfx.play("star")
 			L.hud.popup("STAR %d/%d" % [L.stats.stars, stars.size()], Color(1.0, 0.92, 0.4))
 

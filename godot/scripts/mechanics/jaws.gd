@@ -1,9 +1,9 @@
 extends "res://scripts/mechanics/mechanic.gd"
 ## 5-2 合拢方块 (level 1's claps): a pair of jaw columns, one rising from below and one hanging from above the player's
 ## path, that breathe with the music, slowly close in on the path (leaving just enough room) and slam shut on the clap,
-## right behind the player, then burst into the voxels they are made of, with a small jolt. Never a failure: only if
-## the player does touch one (jumping up into it, say) are the voxels it hits knocked out with it, and the rest crumbles
-## a moment later. A dash within the window adds to the streak.
+## then burst into voxels with a small jolt. A Shift dash within the timing window clears the cue and adds to
+## the streak. Without a dash, the jaws hold the player in the gap and crush them once the window ends.
+## Pillars in a rapid roll can share a dash.
 ## Accents (2b) are big, paler jaws with a tighter window; a roll (2c) is a string of small ones.
 ## In the final level (JAW_TRACKS) they stand on the notes of a MIDI track instead, wherever the player runs on the
 ## ground clear of the other mechanics; a note too soon after the last for a dash of its own (player.DASH_CD) gets a
@@ -26,7 +26,7 @@ var JAW_OPEN := 1.3            # half the gap when fully open,
 var JAW_CLOSE_T := 1.0         # how long before the clap they start (slowly) closing in on the player's path (seconds),
 var JAW_CLEAR := 0.1           # the room they still leave around the passing player,
 var JAW_AIR_MARGIN := 0.0      # ...and a little more over a bounce, whose real path wanders a bit,
-var JAW_SLAM_T := 0.05         # how fast they slam shut on the clap, right behind the player,
+var JAW_SLAM_T := 0.05         # how fast they slam shut once the player clears the gap or misses the dash,
 var JAW_LEAD_T := 0.15         # about how far before the clap point they stand (so the player is through on the clap)
 var JAW_SHAKE := 0.14          # camera jolt when they meet (normal / big)
 var JAW_SHAKE_BIG := 0.2
@@ -47,7 +47,7 @@ func teach(at: Array, _kind := "") -> void:
 	_taught.append(at[0])
 
 
-## Claps keep the ground flat where the player passes between the jaws (they stand just behind the clap point).
+## Claps keep the ground flat on the way into the jaws.
 func plan_contacts() -> void:
 	for t in _taught:
 		L.contacts.append(t)
@@ -77,27 +77,37 @@ func place() -> void:
 			var b := _add_block(t, false, "2c" if follow else "2a")
 			if not b.is_empty():
 				b.track = JAW_TRACKS
-				b.follow = follow
 				if not follow:
 					lead_t = t
-		blocks.sort_custom(func(a, b): return a.t < b.t)
-		return
-	var claps: Array = L.evs("2a")
-	var accents: Array = L.evs("2b")
-	var drums := _drums()
-	for e in claps:
-		var big := BIG_JAWS and accents.any(func(a): return absf(a.t - e.t) < 0.07)
-		_add_block(e.t, big, "2b" if big else "2a")
-	for a in accents:
-		if claps.any(func(c): return absf(c.t - a.t) < 0.07):
-			continue
-		if drums.any(func(d): return absf(d.t - a.t) < 0.1):
-			continue
-		_add_block(a.t, BIG_JAWS, "2b")
-	for e in L.evs("2c"):
-		for i in int(e.get("steps", 4)):
-			_add_block(e.t + i * L.beat / 4.0, false, "2c")
+	else:
+		var claps: Array = L.evs("2a")
+		var accents: Array = L.evs("2b")
+		var drums := _drums()
+		for e in claps:
+			var big := BIG_JAWS and accents.any(func(a): return absf(a.t - e.t) < 0.07)
+			_add_block(e.t, big, "2b" if big else "2a")
+		for a in accents:
+			if claps.any(func(c): return absf(c.t - a.t) < 0.07):
+				continue
+			if drums.any(func(d): return absf(d.t - a.t) < 0.1):
+				continue
+			_add_block(a.t, BIG_JAWS, "2b")
+		for e in L.evs("2c"):
+			for i in int(e.get("steps", 4)):
+				_add_block(e.t + i * L.beat / 4.0, false, "2c")
 	blocks.sort_custom(func(a, b): return a.t < b.t)
+	var drum_mechanic = L.mechanic("drums")
+	var air_dashes: Array = drum_mechanic.air_dashes if drum_mechanic != null else []
+	var lead := {}
+	for b in blocks:
+		# The first cave can have a jaw and a drum air dash on the very same beat.
+		for a in air_dashes:
+			if absf(a.t - b.t) < 0.001:
+				b.air_dash = a
+				break
+		b.follow = not lead.is_empty() and b.t - lead.t < L.dash_cd() + maxf(0.05, _window(lead) - _window(b) + 0.01)
+		if not b.follow:
+			lead = b
 
 
 ## The final level's jaw notes: every note of JAW_TRACKS where the player is on the ground as it passes between them
@@ -125,13 +135,14 @@ func _drums() -> Array:
 func _add_block(t: float, big: bool, branch: String) -> Dictionary:
 	var w := JAW_W_ROLL if branch == "2c" else (JAW_W_BIG if big else JAW_W)
 	var d := w * 1.5
-	# stand just behind the clap point: on the clap the player's capsule has just come out of the gap
-	var lead := w * 0.5 + PlayerScript.RADIUS + 0.05
-	var v: float = L.base_speed * L.track.mult_at(t)
-	var x: float = L.track.x_at(t) - lead
-	var t_in := t - 2.0 * lead / v  # the capsule starts to pass between them here
-	var col_a := t - (lead + w * 0.5) / v  # the columns' own footprint, in run time
-	var col_b := t - (lead - w * 0.5) / v
+	# The hold point is on the clap, inside the gap. An on-beat dash can go straight through.
+	var hold_x: float = L.track.x_at(t)
+	var x := hold_x - w * 0.25
+	var exit_x := x + w * 0.5 + PlayerScript.RADIUS
+	var t_in: float = L.track.t_at(x - w * 0.5 - PlayerScript.RADIUS)
+	var t_out: float = L.track.t_at(exit_x)
+	var col_a: float = L.track.t_at(x - w * 0.5)
+	var col_b: float = L.track.t_at(x + w * 0.5)
 	if JAW_SKIP_DRUMS and _drums().any(func(dr): return col_a < dr.t + dr.pad and col_b > dr.t - dr.pad):
 		return {}  # no jaws standing over a drum
 	# jaws on one mechanic pillar close around its (pumping) top; anywhere else they close on the stretch of the
@@ -140,15 +151,16 @@ func _add_block(t: float, big: bool, branch: String) -> Dictionary:
 	var hi := -INF
 	var airborne := false
 	for i in 9:
-		var ti := lerpf(t_in, t, i / 8.0)
+		var ti := lerpf(t_in, t_out, i / 8.0)
 		lo = minf(lo, L.path_y(ti))
 		hi = maxf(hi, L.path_y(ti))
 		airborne = airborne or not L.arc_at(ti).is_empty()
 	var seg: Dictionary = L.seg_at(t)
-	if airborne or seg.is_empty() or not is_same(seg, L.seg_at(t_in)):
+	if airborne or seg.is_empty() or not is_same(seg, L.seg_at(t_in)) or not is_same(seg, L.seg_at(t_out)):
 		seg = {}
 	var y := (lo + hi) * 0.5
 	var b := {"t": t, "t_in": t_in, "y": y, "x": x, "w": w, "d": d, "big": big, "broken": false, "credited": false, "branch": branch,
+		"hold_x": hold_x, "exit_x": exit_x, "t_out": t_out, "slam_at": INF,
 		"centre": y, "gap": JAW_OPEN, "color": L.mats.accent_pale if big else L.mats.accent, "seg": seg,
 		"squeeze": L.HALF + JAW_CLEAR + (0.0 if not seg.is_empty() else (hi - lo) * 0.5 + JAW_AIR_MARGIN)}
 	var cave_level := int(L.data.level)
@@ -165,19 +177,9 @@ func anchors() -> Array:
 	return blocks.map(func(b): return [b.t, b.get("track", "clap" if b.branch != "2b" else "clap,kick")])
 
 
-## The final level's jaws each ask for a dash (but a carried one); level 1's are scored when dashed, never needed.
+## A roll uses its lead cue. The drum mechanic already prompts for a dash shared by a jaw.
 func cues() -> Array:
-	if JAW_TRACKS.is_empty():
-		return []
-	return blocks.filter(func(b): return not b.follow).map(func(b): return {"t": b.t, "action": "dash"})
-
-
-## Prompts: the final level's jaws (needed); level 1's, scored when dashed, as optional ones.
-func prompts() -> Array:
-	if not JAW_TRACKS.is_empty():
-		return cues()
-	return blocks.filter(func(b): return not b.get("follow", false)).map(func(b): return {"t": b.t, "action": "dash",
-		"optional": true})
+	return blocks.filter(func(b): return not b.follow and not b.has("air_dash")).map(func(b): return {"t": b.t, "action": "dash"})
 
 
 func tips() -> Array:
@@ -187,7 +189,7 @@ func tips() -> Array:
 
 
 ## Open, the gap breathes with the mids (jaws in the air bob too); for JAW_CLOSE_T before the clap it closes in
-## slowly, down to just the room the player needs; on the clap, with the player through, it slams shut.
+## slowly, down to just the room the player needs. The final slam starts when the player clears the gap or is caught in it.
 func update_motion(_delta: float) -> void:
 	var now: float = L.now
 	var mid: float = L.band_at(now, 6)
@@ -211,10 +213,12 @@ func update_motion(_delta: float) -> void:
 				b.squeeze = lerpf(b.squeeze, aim.squeeze, 0.5)
 		var c: float = b.seg.top + L.HALF if not b.seg.is_empty() else b.y + (mid - 0.5) * 0.3 * k
 		var gap: float = lerpf(b.squeeze, maxf(b.squeeze, JAW_OPEN * (0.8 + 0.4 * mid)), k)
-		if now > b.t:
-			gap = b.squeeze * maxf(0.0, 1.0 - (now - b.t) / JAW_SLAM_T)
+		if b.slam_at < INF:
+			gap = b.squeeze * maxf(0.0, 1.0 - (now - b.slam_at) / JAW_SLAM_T)
+			if _needs_dash(b):
+				c = player.position.y
 		elif absf(player.position.x - b.x) < b.w * 0.5 + PlayerScript.RADIUS + 0.3:
-			# never close onto the player: while it passes (late off a drum, say), the gap shifts so it always fits
+			# Keep the gap around the player until the slam starts.
 			var room := maxf(0.0, gap - L.HALF - 0.1)
 			var off: float = player.position.y - c
 			if absf(off) > room:
@@ -241,7 +245,7 @@ func _flight_through(b: Dictionary) -> Dictionary:
 	var lo := INF
 	var hi := -INF
 	for i in 9:
-		var ti: float = lerpf(b.t_in, b.t, i / 8.0)
+		var ti: float = lerpf(b.t_in, b.t_out, i / 8.0)
 		if ti < now:
 			continue
 		var dt := ti - now
@@ -253,9 +257,39 @@ func _flight_through(b: Dictionary) -> Dictionary:
 	return {"c": (lo + hi) * 0.5, "squeeze": L.HALF + JAW_CLEAR + (hi - lo) * 0.5 + JAW_AIR_MARGIN}
 
 
+func _window(b: Dictionary) -> float:
+	return BIG_WINDOW if b.big and not b.has("air_dash") else L.WINDOW
+
+
+func _needs_dash(b: Dictionary) -> bool:
+	return not b.credited and not b.follow
+
+
+func _valid_dash(b: Dictionary) -> bool:
+	return absf(L.dash_press - b.t) <= _window(b)
+
+
+## Stop inside the pillars while the dash is still pending. The tutorial already stops on the cue.
+func stop_x() -> float:
+	if L.state == "tutorial":
+		return INF
+	var x: float = L.player.position.x
+	var ahead: float = L.track.x_at(L.now)
+	for i in range(_check_i, blocks.size()):
+		var b: Dictionary = blocks[i]
+		if b.hold_x > ahead:
+			break
+		if _needs_dash(b) and not b.broken and x < b.exit_x and not _valid_dash(b):
+			return maxf(x, b.hold_x)
+	return INF
+
+
 func autoplay() -> void:
-	for b in blocks:
-		if not b.broken and not b.get("follow", false) and L.now >= b.t - 0.01 and L.now <= b.t + 0.05 and L.dash_press < b.t - 0.15:
+	for i in range(_check_i, blocks.size()):
+		var b: Dictionary = blocks[i]
+		if L.now < b.t - 0.004:
+			break
+		if _needs_dash(b) and not b.has("air_dash") and L.now <= b.t + _window(b):
 			L.press_dash()
 
 
@@ -267,21 +301,39 @@ func after_step(_delta: float) -> void:
 		_check_i += 1
 	for i in range(_check_i, blocks.size()):
 		var b: Dictionary = blocks[i]
-		var win: float = BIG_WINDOW if b.big else L.WINDOW
 		if now < b.t - JAW_CLOSE_T:
 			break
-		var dashed: bool = L.dash_press >= b.t - win and L.dash_press <= b.t + win
-		if now >= b.t - win and dashed and not b.credited and absf(p.y - b.centre) < 2.2:
-			b.credited = true
-			L.judge(L.dash_press - b.t)
-			L.dash_press = L.NONE
+		if _needs_dash(b):
+			var shared_dash: bool = b.has("air_dash") and b.air_dash.used
+			if shared_dash:
+				b.credited = true
+			elif _valid_dash(b):
+				b.credited = true
+				L.judge(L.dash_press - b.t)
+				L.dash_press = L.NONE
+			elif p.x >= b.exit_x:
+				b.credited = true  # the collision is already behind the player (for example, after seeking)
 		if b.broken:
 			continue
-		# a drop of a step or so (walking off a drum's edge) is made room for next frame; only a real hit dents them
-		if absf(p.x - b.x) < b.w * 0.5 + PlayerScript.RADIUS and absf(p.y - b.centre) > b.gap - L.HALF + 0.45:
-			_dent(b)
-		elif now >= b.t + JAW_SLAM_T:
+		if _needs_dash(b) and L.state != "tutorial" and p.x < b.exit_x:
+			# A dash's visual lunge alone must not make an uncleared pillar look passed.
+			L.player.look.position.x = minf(L.player.look.position.x, maxf(0.0, b.hold_x - p.x))
+			if p.x >= b.hold_x - 0.001 and now > b.t + _window(b):
+				if b.slam_at == INF:
+					b.slam_at = now
+				elif now >= b.slam_at + JAW_SLAM_T:
+					_vanish(b)
+					L._fail("Caught by the closing pillars: press SHIFT on the beat")
+					return
+			continue
+		if b.slam_at == INF and now >= b.t and (b.follow or p.x >= b.exit_x):
+			b.slam_at = now
+		if now >= b.slam_at + JAW_SLAM_T:
 			_vanish(b)
+			continue
+		# a drop of a step or so (walking off a drum's edge) is made room for next frame; only a real hit dents them
+		if b.slam_at == INF and absf(p.x - b.x) < b.w * 0.5 + PlayerScript.RADIUS and absf(p.y - b.centre) > b.gap - L.HALF + 0.45:
+			_dent(b)
 
 
 ## The jaws have met behind the player: they burst at the seam into their voxels, which fly apart and fall (bouncing on
@@ -337,7 +389,7 @@ func skip_to(t: float) -> void:
 
 ## The intro panel: DASH.
 func panel_caption() -> Dictionary:
-	return {"DASH": "Dash (SHIFT) through the closing pillars"} if not blocks.is_empty() else {}
+	return {"DASH": "Press SHIFT on the beat or lose a life"} if not blocks.is_empty() else {}
 
 
 ## The intro panel's drawing: two jaws closing on each other.

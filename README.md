@@ -1,20 +1,99 @@
-# Group6666
+# Slime Pub
 
-Slime Pub 的 Godot 项目源码在 [`godot/`](godot/)。仓库根目录的 `index.html` 是网页入口，`midi-runner.html` 加载同目录的 `index.js`、`index.wasm` 和 `index.pck`。首页使用程序生成的像素酒馆背景和实时绘制的淡蓝色酒保。序章和酒馆场景始终由 Godot 绘制，沿用现有对话和唱片选择流程。
+**A pixel-art rhythm platformer where the song becomes the level.**
 
-进入酒馆并选择唱片后，镜头拉近到唱片机，唱臂抬起、移向唱片并落针，随后进入对应关卡。每关结束后返回酒馆，椅子上的史莱姆显示接下来要玩的关卡颜色；第 5 关结算后从第 1 关重新开始，椅子也恢复第 1 关的粉色。
+[**Play in your browser**](https://sd5913.github.io/Group6666/) · Made by **Group 6666** · Built with **Godot 4.7**
 
-无需通关即可预览某关结束后的酒馆：打开本地游戏网址，在 `index.html` 后加 `?previewAfterLevel=1`。数字为刚完成的关卡；`1` 会显示下一关的椅子颜色与酒馆动画。去掉参数即可恢复正常首页。
+Walk into a record-filled tavern and follow a young slime looking for a friend. Pick a record, watch the needle drop, and run through a cave shaped by the music. Bass hits can become slam pads, short claps can become closing pillars, and sustained notes can become sections you ride by holding a key.
 
-酒馆的绘制方式和关卡切换逻辑见 [`TAVERN_SCENE.md`](TAVERN_SCENE.md)。本地编辑时用 Godot 4.7.2 打开 `godot/project.godot`。
+## How to play
 
-## 空白唱片：玩家自己的歌
+1. Click **Enter the tavern**. Follow the dialogue or skip the intro.
+2. Choose a record. The camera moves to the turntable and the needle drops before the level loads.
+3. Read the controls shown for that level and press **Space** to start.
+4. Follow the music and the prompts. For closing pillars, press **Shift** on the beat to get through. Missing that cue costs one life.
+5. After a clear, press **Space** to return to the tavern and pick up the next record, or **R** to replay.
 
-现状、设计方向和待办（含试玩反馈和下一步）见 `BLANK_RECORD_STATUS.md`。分析器的源码和测试脚本不在这个仓库里，在 `Documents/MidiRunner_analyzer`；这里的 `analyzer/` 是它的拷贝。
+A desktop browser with a keyboard and sound on is recommended. The slime runs forward automatically; your job is to time jumps, dashes, and other moves.
 
-唱片选择框里，下一关的唱片下面多了一张“A blank record”。点它选一首本地的歌（mp3 / wav / ogg 等），页面在浏览器里分析这首歌、生成关卡（`analyzer/`：`worker.js` 在后台线程里调 `analyze.js`），什么都不上传。分析完把关卡交给游戏，随后照常落针，进入这首歌的关卡。
+| Key | Action |
+| --- | --- |
+| **Space** | Start the level or jump. Hold and release it when prompted to ride a sustained note. |
+| **Shift** | Dash through walls, closing pillars, or across gaps where prompted. |
+| **S** | Slam onto a pad or slide under a barrier, depending on the cue. |
+| **Esc** | Pause or resume. The pause menu also lets you return to the tavern. |
+| **R** | Restart or replay the level. |
 
-- 网页和游戏之间的约定写在 `godot/scripts/custom_inbox.gd` 开头：页面把四个文件放进 `mrCustomLevel`，游戏写进内存里的 `/tmp/midi_runner_custom` 后回 `mr-level-ready`，页面再调 `openTavernRecords('custom')` 落针。
-- 自己的歌不改变闯关进度：玩完或从暂停菜单回酒馆，椅子上还是原来的下一关。通关后 SPACE 回酒馆，R 再玩一遍。
-- 歌留在这次打开的页面里：回到酒馆再点这张唱片直接开始；“Choose another song” 换一首。刷新页面就没了。
-- 桌面版测试：`--custom=<文件夹>`（里面有 level.json、level_midi.json、level_rms.json、song.wav）会把那首歌放上唱片机，第一次落针就放它。无界面检查：`godot --headless --path godot --script tools/autoplay_check.gd -- --custom=<文件夹>`。
+## Five records, one set of rhythm rules
+
+The first four stages use different songs to teach patterns that return in the fifth. Instead of memorizing a single chart, you learn to recognize cues you can use in a new song. The final stage, **Theme**, brings those patterns together and changes mechanics as the music moves between sections.
+
+The tavern is the hub between levels. After each clear, the slime on the chair changes colour to match the next stage. After the fifth stage, the record sequence loops back to the first.
+
+## A Blank Record: play your own music
+
+1. Open the record picker in the web version and select **A blank record**.
+2. Choose a local audio file of at least **20 seconds**. MP3, WAV, and OGG are examples; decoding depends on your browser.
+3. Once it's ready, open **Level Preview** to inspect the chart, or select **Start game** to drop the needle and play.
+4. Back in the tavern, replay the same song or select **Choose another song** to make a new level.
+
+The preview shows a side view of the course and a timeline you can scrub. Select an obstacle to see where it sits in the chart. The preview is a guide: Godot checks clearance again when it builds the playable level.
+
+Audio is analysed locally in the browser and is not uploaded. The selected song lasts for the current page session and is cleared when you refresh. Playing a custom record does not advance or reset the built-in campaign.
+
+## How music becomes a level
+
+- **Audio analysis.** A JavaScript web worker estimates tempo and bar boundaries, detects note onsets, and looks for rhythmic and melodic features such as kick hits, claps, bass, and lead notes.
+- **Chart planning.** The planner uses those features to place obstacles in time. Low hits can become drum or slam pads, claps can become dash walls or closing pillars, and melodic notes can become steps or glide sections. It leaves space between actions that would otherwise overlap.
+- **Level building.** Godot reads the chart and builds the terrain, obstacles, and visual cues. The player's horizontal position follows the song clock, so a speed change can spread the obstacles farther apart without moving them to a different beat.
+- **Visuals.** The cave floor borrows its shape from a piano roll and an audio spectrum display. Notes and terrain give the player something to read ahead of the next input, while the pixel-art tavern gives each run a place to start and end.
+
+The five built-in stages use preprocessed music data. **A Blank Record** runs the analysis in the browser instead and hands the audio, chart, and loudness data to Godot.
+
+## Run locally
+
+### Play the prebuilt web version
+
+From a terminal with Python 3:
+
+```bash
+git clone https://github.com/sd5913/Group6666.git
+cd Group6666
+python -m http.server 8000
+```
+
+Open [http://localhost:8000/](http://localhost:8000/) and keep the terminal running. Use `python3` instead of `python` if that's how Python is installed. Serve the repository over HTTP rather than opening `index.html` as a local file.
+
+To preview the tavern after a clear, append `?previewAfterLevel=1` to the game URL. The number is the level just completed.
+
+### Open the editable game
+
+Import [`godot/project.godot`](godot/project.godot) in **Godot 4.7.2** and press **F5**. This opens the tavern scene. Use the browser version to test the complete local audio picker, analysis, and chart preview flow.
+
+### Run a headless check
+
+From the repository root, with the Godot executable on your path:
+
+```bash
+godot --headless --path godot --script tools/autoplay_check.gd -- --level=1
+```
+
+For generated songs, install **Node.js** and **FFmpeg**, set `GODOT` to the full path to your Godot executable, then run:
+
+```bash
+node analyzer/test/regen.mjs
+```
+
+Look for each song's `RESULT` in the output. The regression script can finish even when a song fails, and it does not run `sync.mjs` for cue timing. See the [custom record test instructions](BLANK_RECORD_TEAM.md) and [Godot test tools](godot/tools/README.md) for separate checks.
+
+## Repository guide
+
+| Path | What's inside |
+| --- | --- |
+| [`index.html`](index.html), [`tavern-ui.js`](tavern-ui.js) | Browser entry point, record picker, and custom-song flow. |
+| [`midi-runner.html`](midi-runner.html) | Loads the prebuilt Godot web game. |
+| [`record-preview.js`](record-preview.js) | Interactive chart preview and obstacle labels. |
+| [`analyzer/`](analyzer/) | Music analysis, chart planning, and regression scripts used by this build. |
+| [`godot/`](godot/) | Game scenes, mechanics, audio, shaders, and in-game UI. |
+
+**Design notes:** [Music-to-level pipeline](process_en.md) · [Pixel art](pixel_art_en.md) · [Tavern scene](TAVERN_SCENE.md) · [Custom record development](BLANK_RECORD_STATUS.md)
