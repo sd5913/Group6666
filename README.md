@@ -118,7 +118,17 @@ Look for each song's `RESULT` in the output. The regression script can finish ev
 - Built with [Godot Engine](https://godotengine.org) 4.7.2 (MIT licence). The web export files `index.js`, `index.wasm` and the audio worklets are Godot's.
 - [`reference/custom-record-patch/`](reference/custom-record-patch/) keeps a copy of drum-detection code from [hear-score](https://github.com/LiRenTech/hear-score) (Apache-2.0), with its `LICENSE` and `NOTICE`. It is kept for reference and is not part of the build.
 
-**Music:** the four training levels use CC0 tracks from OpenGameArt. All tracks and their sources are listed in [godot/README.md](godot/README.md#credits). In "A Blank Record" the player supplies the song. It stays in their browser and is never uploaded.
+**Music:**
+- The four training levels use excerpts of CC0 (public domain) tracks from OpenGameArt. We chose CC0 so we needed no permission, could edit freely, and would not run into Content ID claims. Attribution is not required, but we give it anyway:
+
+  | Level | Track | Author | Licence |
+  |---|---|---|---|
+  | 1 | [Tuesday Morning](https://opengameart.org/content/tuesday-morning) | Pro Sensory | CC0 |
+  | 2 | [Hypnotic Chill (Extended 4 minute mix)](https://opengameart.org/content/hypnotic-chill-extended-4-minute-mix) | The Cynic Project | CC0 |
+  | 3 | [April's Finale v2 (loop) Electronic](https://opengameart.org/content/aprils-finale-v2-loop-electronic) | Pro Sensory | CC0 |
+  | 4 | [The Moon Synth](https://opengameart.org/content/the-moon-synth) | Pro Sensory | CC0 |
+- Level 5 uses "Theme #02", the theme track its organisers provided for participants to build games on. It is credited in [godot/README.md](godot/README.md#credits).
+- In "A Blank Record" the player supplies the song. It stays in their browser and is never uploaded.
 
 **Test music:** `Bubblegum Boing.mp3` at the repository root is a track we generated with [Suno](https://suno.com) (AI music). It is used only to test the analyzer and is not part of the game.
 
