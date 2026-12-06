@@ -109,6 +109,47 @@
   - 倒挂段的思路，见乙的第 4 条。
   - `vendor/hear-score/drums.js` 可以在 node 测试里和我们自己的底鼓、拍手检测比一比，哪个准用哪个。
 
+## 改背景、改游戏为什么会冲突、打不开（甲先读）
+
+查队友的 Custom record 补丁时找到三个原因。
+
+1. **换行把整个文件都改了。**
+   - 补丁里的 `midi-runner.html`、`tavern.css`、`index.html`，每一行都是“删掉 LF 结尾的一行，加上 CRLF 结尾的一行”，分别是 233/233、237/242、57/66 行。内容几乎没变，但 git 认为整个文件都改了，所以别人对这些文件的任何改动都会冲突。
+   - **修法：统一换行。**
+     1. 在仓库根目录加一个 `.gitattributes`，内容如下。
+     2. 一个人执行一次 `git add --renormalize .` 并提交。
+     3. 其他人先提交手上的改动，再拉取。
+
+     这之后，不管谁的编辑器用什么换行，都不会再因为换行冲突。
+   ```
+   * text=auto
+   *.pck binary
+   *.wasm binary
+   *.png binary
+   *.mp3 binary
+   *.ogg binary
+   ```
+2. **`index.pck` 是二进制文件，没法合并。**
+   - 补丁里带的是对旧 `index.pck`（blob `49fa277`）的二进制增量。现在仓库里的 `index.pck` 已经换成空白唱片导出的那一版，所以整个补丁 `git apply` 都打不上。
+   - 两个人各自导出 `index.pck` 也一定冲突，选哪一份都会丢掉另一个人的改动。
+   - **修法：**
+     - 平时谁都不提交 `index.pck`，只提交 `godot/` 里的源码。
+     - 只由甲在 12/4 用合好的源码导出一次，步骤见 `BLANK_RECORD_STATUS.md` 待办第 4 条。导出后同时改 `midi-runner.html` 里的 `mainPack`（`?v=` 加一）和 `fileSizes`。
+     - 导出一定要用 Godot 4.7.2 和仓库里的 Web 预设，否则和 `index.wasm` 对不上，网页打不开。
+3. **只拿了补丁的一部分。**
+   - 补丁里的 `level.gd` 和 `autoplay_check.gd` 一开头就 `preload("res://scripts/core/custom_record.gd")`。如果只拷了 `level.gd` 的改动，没拷这个新文件和它的 `.uid`，`level.gd` 就会解析失败，所有关卡都打不开。
+   - **修法：** 照 `reference/custom-record-patch/README.md` 一块一块地拿。每拿一块，先在编辑器里按 F5 跑一关，再跑一遍 `regen.mjs`。
+
+4. **两边有一个同名文件：`godot/scenes/level_custom.tscn`。**
+   - 现在仓库里的这个文件是空白唱片用的：`level_path = "custom"`。补丁里把它当新文件又建了一个：节点叫 `CustomRecord`，`level_path` 指向 `res://data/levels/level_custom.json`，加了 `custom_record = true`。
+   - 结果是补丁打不上（文件已经存在）。如果硬拷过去，空白唱片的场景就被换掉了，它要找的 `level_custom.json` 并不存在，所以打不开。
+   - **修法：** 他的场景要改个名字，比如 `level_custom_record.tscn`，或者干脆不用，照 `reference/custom-record-patch/README.md` 只拿机关部分。
+
+**改背景时：**
+- 只动 `godot/` 里的背景代码和素材，不动 `index.html`、`midi-runner.html`、`tavern.css`、`index.pck`。
+- 在编辑器里按 F5，或者用 `regen.mjs` 看效果，不要用网页版看。
+- 打不开时，先看 Godot 输出面板里的第一条红字（SCRIPT ERROR 或 Parse Error），它会写出是哪个文件的哪一行。
+
 ## 两个人之间的约定
 
 - **接口只有两个文件：**

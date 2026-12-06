@@ -30,6 +30,7 @@ var JAW_SLAM_T := 0.05         # how fast they slam shut once the player clears 
 var JAW_LEAD_T := 0.15         # about how far before the clap point they stand (so the player is through on the clap)
 var JAW_SHAKE := 0.14          # camera jolt when they meet (normal / big)
 var JAW_SHAKE_BIG := 0.2
+var JAW_EARLY := 0.3         # a dash up to this long before the clap still gets through (seconds; the late side stays the window)
 var BIG_WINDOW := 0.08         # 2b big jaws need a tighter hit (the normal window is the level's WINDOW)
 var JAW_BURST := 7.0           # how fast the voxels at the seam fly off when they slam shut (m/s; big jaws: x1.4)
 var JAW_DEBRIS_T := 2.2        # seconds until the last voxel of a broken jaw is gone
@@ -107,6 +108,8 @@ func place() -> void:
 				break
 		b.follow = not lead.is_empty() and b.t - lead.t < L.dash_cd() + maxf(0.05, _window(lead) - _window(b) + 0.01)
 		if not b.follow:
+			# early side: up to JAW_EARLY, but never back into the last dash's window
+			b.early = JAW_EARLY if lead.is_empty() else clampf(b.t - lead.t - _window(lead), _window(b), JAW_EARLY)
 			lead = b
 
 
@@ -266,7 +269,8 @@ func _needs_dash(b: Dictionary) -> bool:
 
 
 func _valid_dash(b: Dictionary) -> bool:
-	return absf(L.dash_press - b.t) <= _window(b)
+	var err: float = L.dash_press - b.t
+	return err <= _window(b) and err >= -maxf(_window(b), b.get("early", 0.0))
 
 
 ## Stop inside the pillars while the dash is still pending. The tutorial already stops on the cue.
